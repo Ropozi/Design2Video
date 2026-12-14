@@ -1,6 +1,6 @@
 ---
 name: design2video
-description: Direct and render industrial design films from static GLB, glTF or OBJ products using Blender and FFmpeg. Use for product turntables, feature closeups, exploded assembly sequences, competition storyboards and shot-level revisions. Handles Chinese and English briefs.
+description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, product turntables, detail shots, exploded assemblies, competition storyboards and shot-level edits in Chinese or English.
 ---
 
 # Design2Video
@@ -14,6 +14,12 @@ Identify the audience, product promise, visible evidence, delivery format and du
 Use the supplied model. For unsupported CAD formats, export a static GLB copy with separate named parts via available CAD tools, preserving the source. If no conversion is available, request GLB/OBJ and complete any possible storyboard work. The built-in demo is for examples only. Use trusted assets and keep private outputs local unless publication is requested.
 
 ## Stage
+
+Pass a model file directly to inspect, board or render for the default four-second orbit. For a custom timeline, inspect first. In model.json read parts, selectors and skipped records. Use the exact object field, including Blender suffixes for duplicate names. The role and evidence fields are keyword hints. Correct misclassifications with top-level roles mapping object names to role strings. Review a group's members before moving it.
+
+Rhino import uses rhino3dm >=9.2,<10 in host Python. Read the saved display meshes without opening Rhino. Mesh, Brep and Extrusion are supported when render meshes are present. If conversion fails, inspect rhino.json and request a copy saved with render meshes or an exported mesh. Never substitute bounding boxes for missing parts. Display RGB is approximate and does not reconstruct production materials.
+
+Use @layer:Body::Controls for a Rhino layer and descendants, or @role:control for a role. These work in parts, focus and palette. Focus is the center of the initial normalized group bounds, not tracking. Use lift for vertical tracking. Do not also set target. Movement selectors must be disjoint. Optional top-level palette maps selectors to #RRGGBB display colors, later matches win. Describe proposed color studies as such. Changing roles or palette requires a full render.
 
 Copy [dial.json](assets/dial.json) into the working project as a starting point, then replace the example content. Use the model path relative to that JSON. For a new model start with one simple shot. Run `python <script> inspect project.json -o work` to get source bounds and object names. Use the actual names in parts. An imported single mesh can orbit but needs segmentation for independent movements.
 

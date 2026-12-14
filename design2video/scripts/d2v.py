@@ -11,6 +11,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+if (Path(__file__).parent / "_deps").is_dir():
+    sys.path.insert(0, str(Path(__file__).parent / "_deps"))
+
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 HERE = Path(__file__).resolve().parent
@@ -47,15 +50,30 @@ def vector(value, n):
 
 
 def load(path):
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if path.suffix.lower() in {".3dm", ".glb", ".gltf", ".obj"}:
+        data = {
+            "model": path.name,
+            "shots": [
+                {
+                    "id": "orbit",
+                    "seconds": 4,
+                    "yaw": [-35, 35],
+                    "pitch": [24, 35],
+                    "width": [7.4, 6.7],
+                    "clean": True,
+                }
+            ],
+        }
+    else:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     check(isinstance(data, dict), "Expected project object")
     model = data.get("model")
     check(isinstance(model, str), "Set model to demo or a model file")
     if model != "demo":
         src = (path.parent / model).resolve()
         check(
-            src.is_file() and src.suffix.lower() in {".obj", ".glb", ".gltf"},
-            "Expected an existing OBJ, GLB or glTF",
+            src.is_file() and src.suffix.lower() in {".obj", ".glb", ".gltf", ".3dm"},
+            "Expected an existing 3DM, OBJ, GLB or glTF",
         )
         data["model"] = str(src)
         with src.open("rb") as stream:
@@ -78,6 +96,21 @@ def load(path):
             "Missing font",
         )
         data["font"] = str((path.parent / data["font"]).resolve())
+    roles = data.get("roles", {})
+    palette = data.get("palette", {})
+    check(
+        isinstance(palette, dict)
+        and all(
+            isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v)
+            for v in palette.values()
+        ),
+        "Expected palette colors in #RRGGBB",
+    )
+    check(
+        isinstance(roles, dict)
+        and all(isinstance(v, str) and v.strip() for v in roles.values()),
+        "Expected object to role mapping",
+    )
     shots = data.get("shots")
     check(isinstance(shots, list) and shots, "Add shots")
     seen = set()
@@ -91,6 +124,13 @@ def load(path):
             "Use unique, simple shot IDs",
         )
         seen.add(name.lower())
+        if "focus" in shot:
+            check(
+                isinstance(shot["focus"], str)
+                and shot["focus"]
+                and "target" not in shot,
+                "Use either a focus selector or target coordinates",
+            )
         for key in ("label", "caption"):
             check(
                 isinstance(shot.get(key, ""), str) and "\n" not in shot.get(key, ""),
@@ -133,6 +173,12 @@ def save(path, data):
 
 def geometry(job, shot):
     return {
+        **({"roles": job["roles"]} if job.get("roles") else {}),
+        **(
+            {"palette": [[k, v] for k, v in job["palette"].items()]}
+            if job.get("palette")
+            else {}
+        ),
         **{k: job[k] for k in ("model", "fps", "size", "samples")},
         **({"model_sha256": job["model_sha256"]} if job["model"] != "demo" else {}),
         "shot": {
@@ -147,6 +193,13 @@ def render(job, only):
     out = Path(job["out"])
     selected = [s for s in job["shots"] if not only or only == s["id"]]
     check(selected, "Unknown --shot")
+    (out / "model.json").unlink(missing_ok=True)
+    if Path(job["model"]).suffix.lower() == ".3dm":
+        if __package__:
+            from .rhino_bridge import prepare
+        else:
+            from rhino_bridge import prepare
+        prepare(job["model"], out)
     if job["mode"] != "inspect":
         for shot in selected:
             (out / shot["id"] / "complete.json").unlink(missing_ok=True)
@@ -339,6 +392,12 @@ def main():
     if args.mode == "doctor":
         for name in ("blender", "ffmpeg", "ffprobe"):
             print(name, tool(name))
+        import importlib.metadata
+
+        try:
+            print("rhino3dm", importlib.metadata.version("rhino3dm"))
+        except importlib.metadata.PackageNotFoundError:
+            print("rhino3dm missing (needed for .3dm)")
         return
     check(not args.shot or args.mode == "render", "--shot requires render")
     job = load(args.project)

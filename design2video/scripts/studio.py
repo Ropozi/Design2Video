@@ -8,6 +8,10 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rhino_bridge
+import semantics
+
 job = json.loads(Path(sys.argv[sys.argv.index("--") + 1]).read_text(encoding="utf8"))
 out = Path(job["out"])
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -121,8 +125,11 @@ def demo():
 
 def import_model():
     path = job["model"]
+    source = {}
     if path == "demo":
         demo()
+    elif Path(path).suffix.lower() == ".3dm":
+        source = rhino_bridge.import_scene(out, bpy, scene, material)
     elif Path(path).suffix.lower() == ".obj":
         bpy.ops.wm.obj_import(filepath=path)
     else:
@@ -152,14 +159,46 @@ def import_model():
     root.scale = (4 / size,) * 3
     root.location = Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z)) * (4 / size)
     bpy.context.view_layer.update()
+    parts = source.pop("parts", [])
+    if not parts:
+        parts = [{"object": o.name} for o in scene.objects if o.type == "MESH"]
+    bounds = {}
+    for part in parts:
+        obj = scene.objects[part["object"]]
+        corners = [obj.matrix_world @ Vector(v) for v in obj.bound_box]
+        box = [[fn(v[i] for v in corners) for i in range(3)] for fn in (min, max)]
+        bounds[obj.name] = box
+        part["bounds"] = box
+    groups = semantics.inventory(parts, job.get("roles", {}))
+    for selector, hexcode in job.get("palette", {}).items():
+        rgb = bytes.fromhex(hexcode[1:])
+        color = [
+            (c / 255 / 12.92 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4)
+            for c in rgb
+        ]
+        paint = material("D2V " + hexcode, color)
+        for key in semantics.resolve(selector, groups, bounds):
+            obj = scene.objects[key]
+            if obj.data.users > 1:
+                obj.data = obj.data.copy()
+            obj.data.materials.clear()
+            obj.data.materials.append(paint)
     info = {
+        **source,
+        "parts": parts,
+        "selectors": groups,
         "dimensions": list(hi - lo),
         "objects": [o.name for o in scene.objects if o != root],
     }
     (out / "model.json").write_text(
         json.dumps(info, ensure_ascii=False, indent=2), encoding="utf8"
     )
-    return (hi.z - lo.z) * 2 / size, {o.name: o for o in scene.objects if o != root}
+    return (
+        (hi.z - lo.z) * 2 / size,
+        {o.name: o for o in scene.objects if o != root},
+        groups,
+        bounds,
+    )
 
 
 def studio():
@@ -211,7 +250,7 @@ def studio():
     return cam
 
 
-height, objects = import_model()
+height, objects, groups, bounds = import_model()
 if job["mode"] == "inspect":
     sys.exit(0)
 cam = studio()
@@ -221,9 +260,14 @@ for shot in job["shots"]:
     folder = out / shot["id"]
     folder.mkdir(exist_ok=True)
     offsets = {}
-    for name, delta in shot.get("parts", {}).items():
-        if name not in objects:
-            raise ValueError(f"Unknown part {name}, see model.json")
+    aim = (
+        semantics.center(shot["focus"], groups, bounds)
+        if "focus" in shot
+        else shot.get("target", [0, 0, height])
+    )
+    for name, delta in semantics.movements(
+        shot.get("parts", {}), groups, objects
+    ).items():
         obj = objects[name]
         parent = (
             obj.parent.matrix_world @ obj.matrix_parent_inverse if obj.parent else None
@@ -245,7 +289,7 @@ for shot in job["shots"]:
         cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
         cam.data.ortho_scale = at("width", 7.4) * max(1, aspect)
         right = Vector((math.cos(a), math.sin(a), 0))
-        target = Vector(shot.get("target", [0, 0, height]))
+        target = Vector(aim)
         target.z += at("lift", 0)
         cam.location = (
             target

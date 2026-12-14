@@ -1,1 +1,2 @@
 Pillow>=10.1
+rhino3dm>=9.2,<10

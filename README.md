@@ -4,7 +4,7 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[下载 v0.1.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.1.0) · [高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.1.0/dial.mp4) · [分镜配置](design2video/assets/dial.json) · [MIT](LICENSE)
+[下载 v0.2.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.2.0) · [高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.1.0/dial.mp4) · [分镜配置](design2video/assets/dial.json) · [MIT](LICENSE)
 
 ![Dial 桌面控制器的环绕、滚花特写、分层拆解与回装动画](docs/dial.gif)
 
@@ -37,6 +37,38 @@ if (!(Test-Path "$root/skills/design2video")) {
 
 Codex 负责理解需求、选取镜头和看图修正。命令行负责执行明确的分镜参数。渲染脚本在本地运行，无需另配模型 API。只打开可信模型及其外部依赖。
 
+## v0.2.0 · 从 Rhino 文件开始
+
+直接传入静态模型就能检查零件或生成 4 秒环绕。支持 3DM、GLB、glTF、OBJ。读取 3DM 使用主 Python 环境中的 rhino3dm 9.2，无需启动 Rhino 或为 Blender 安装插件。
+
+```sh
+python design2video/scripts/d2v.py inspect product.3dm -o build/product
+python design2video/scripts/d2v.py board product.3dm -o build/product
+python design2video/scripts/d2v.py render product.3dm -o build/product
+```
+
+在 `build/product/inspect/model.json` 查看模型单位、零件原名、GUID、图层、显示色和归一化包围盒。重名对象以 `object` 中的 Blender 实际名称为准。分类使用中英文关键词，依次检查人工覆盖、名称和末级图层。查看 `evidence` 判断匹配依据，未命中标作 `unknown`。请核对 `selectors` 成员后再移动。
+
+假设上盖名为 Lid，图层为 Body::Upper。将下列示例保存到模型旁的 JSON 文件，按实际名称修改。
+
+```json
+{
+  "model": "product.3dm",
+  "roles": {"Lid": "cover"},
+  "palette": {"@layer:Body": "#D8D6CF", "@role:cover": "#D76532"},
+  "shots": [
+    {"id": "detail", "seconds": 2, "focus": "Lid", "width": [5, 3]},
+    {"id": "lift", "seconds": 3, "parts": {"@layer:Body::Upper": [0, 0, 1]},
+     "spread": [0, 1], "lift": [0, 0.5]}
+  ]
+}
+```
+
+- `focus` 取零件或组合在起始静态模型中的包围盒中心，与 `target` 二选一。需要追随垂直运动时配合 `lift`。
+- `@layer:` 包含该层和所有子层，`@role:` 汇总同类零件。运动指令遇到重复选中会报错。可选的 `palette` 按书写顺序覆盖颜色，后写的优先。修改配色或角色后全量渲染。
+- 直接读取 Mesh 和具有完整渲染网格的 Brep、Extrusion。隐藏对象、隐藏图层、参考点线和文字点会记入跳过清单。块实例、未支持的几何或缺失网格会中止导入，详情见同目录的 `rhino.json`。请另存包含渲染网格的副本或导出网格模型。此版本不重建 NURBS 曲面，也不还原 Rhino 的完整材质与贴图。
+- 升级旧版时更新项目依赖，并将新版 design2video 文件夹复制到技能目录，保留自己的改动。初次安装命令会跳过已存在的目录。
+
 ## 直接运行内置样片
 
 ```sh
@@ -55,7 +87,7 @@ python design2video/scripts/d2v.py render -o build/dial
 
 ## 换成自己的产品
 
-把以下内容保存为 `project.json`，与 `speaker.glb` 放在同一目录。支持静态 GLB、glTF 和 OBJ。建议从 CAD 软件按零件导出带材质的 GLB，保留有意义的名称。
+把以下内容保存为 `project.json`，与 `speaker.glb` 放在同一目录。建议从 CAD 软件按零件导出带材质的 GLB，保留有意义的名称。
 
 ```json
 {
@@ -112,7 +144,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.1.0 聚焦产品展示、微距、分层拆解和回装。当前输出为无声视频。原生 3DM、KeyShot 联动、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.2.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 联动、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 只覆盖命令行与编码测试。
 
