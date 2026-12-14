@@ -4,11 +4,11 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[下载 v0.3.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.3.0) · [高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.3.0/studio.mp4) · [分镜配置](design2video/assets/studio.json) · [MIT](LICENSE)
+[下载 v0.4.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.4.0) · [高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.4.0/annotated.mp4) · [分镜配置](design2video/assets/annotated.json) · [MIT](LICENSE)
 
-![Dial 桌面控制器的暗场扫光、微距和材质切换](docs/studio.gif)
+![旋钮控制器的材质引线、信号路径、拆装编号和动态尺寸](docs/annotated.gif)
 
-*Dial / Studio*　10 秒，4 个镜头，240 帧。原创建模，Blender Cycles 实渲。通过扫光、微距和同机位划像比较铝合金、木纹与哑光外壳。上图为压缩预览。
+*Dial / Annotated*　11 秒，4 个镜头，264 帧。引线跟随镜头与零件运动。流程和信号路径为概念示意，数字 u 表示模型单位。上图为压缩预览。
 
 ## 用 Codex 制作第一条短片
 
@@ -37,7 +37,44 @@ if (!(Test-Path "$root/skills/design2video")) {
 
 Codex 负责理解需求、选取镜头和看图修正。命令行负责执行明确的分镜参数。渲染脚本在本地运行，无需另配模型 API。只打开可信模型及其外部依赖。
 
-## v0.3.0 · 运镜、布光与材质
+## v0.4.0 · 动态技术标注与原理动画
+
+```sh
+python design2video/scripts/d2v.py board design2video/assets/annotated.json -o build/annotated
+python design2video/scripts/d2v.py render design2video/assets/annotated.json -o build/annotated
+```
+
+已有原版 Dial 的完整渲染目录时，可直接执行 `python design2video/scripts/d2v.py compose design2video/assets/annotated.json -o build/dial`。需要保留原始 PNG、complete.json、model.json 和每镜的 scene.blend。compose 会更新同目录的成片。首次标注新对象时，工具在后台用 Blender 读取可信工程并生成 projection.json。修改文字、色样和已有目标的锚点可复用投影数据。标注在合成阶段绘制，原始帧与三维工程保留无字版本。
+
+在镜头内设置 `overlays` 数组。以下字段可合并到内置旋钮的镜头中。
+
+```json
+{
+  "clean": true,
+  "numbered": true,
+  "overlays": [
+    {"type":"callout", "target":"Cap", "text":"旋钮", "detail":"深灰柔触表面", "swatch":"#23292D", "anchor":[0.4,0.5,1]},
+    {"type":"callout", "target":"Housing", "text":"上壳", "detail":"暖白色", "side":"left", "start":0.3},
+    {"type":"subtitle", "text":"旋转旋钮调节输入量", "start":0.2, "end":1.8}
+  ]
+}
+```
+
+| 类型 | 参数与用途 |
+| --- | --- |
+| callout | 按列表顺序编号，左右栏用 side 选择 left 或 right。detail 与 swatch 可补充 CMF 材料、颜色及工艺说明。numbered 为 false 时隐藏编号。 |
+| dimension | target 与 axis（x、y、z）指定世界轴包围盒尺寸。offset 为带符号的画面相对偏移量。显示 Rhino 的已知单位，其他情况标为 u。 |
+| flow | points 至少两个，每项包含 target 和可选 anchor。沿投影折线绘制脉冲，speed 为每秒移动的路径比例。可示意气流、能量或信号方向。 |
+| process | steps 为 2 至 5 个短标签，按时间依次点亮。 |
+| subtitle | text 为单行字幕。合成时写入画面，同时导出 UTF-8 的 render/subtitles.srt。 |
+
+- **定位**　target 可用零件名、空对象组、@role 或 @layer。anchor 在逐帧世界轴包围盒中取值，三个分量从 0 到 1，默认中心。尺寸以平行于指定轴的边线表示，默认从最小角点出发。检查 report.json 以及实际画面，避免遮挡或引线交叉。软件不会识别不可见表面。尺寸仅供设计讲解，不能作为加工依据。
+- **时间**　start 与 end 相对当前镜头起点，单位秒。同一镜头内流程条和字幕不能重叠。相邻镜头的底栏发生重叠时，在转场中点交接。太短的字幕请放在转场之外。clean 只隐藏原标题，保留显式 overlays。
+- **Manim 可选**　默认 native 无需 Manim。另装 `python -m pip install -r requirements-manim.txt`，将 flow 或 process 的 engine 设为 manim，可使用 Manim 的透明矢量层。[下载 Manim 演示](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.4.0/annotated-manim.mp4)。已在 Python 3.11、Manim 0.22.1 下验证。路径由分镜指定，不执行流体或电路求解。
+
+## 运镜、布光与材质
+
+[查看材质切换动画](docs/studio.gif) · [10 秒高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.3.0/studio.mp4)
 
 新版示例使用同一套旋钮几何展示四种布光。保持旧项目的默认正交镜头和经典棚拍设置。
 
@@ -168,7 +205,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 | 改动 | 命令，接在 python design2video/scripts/d2v.py 后 |
 | --- | --- |
-| 只改标题、字体、转场或显示开关 | `compose project.json -o build/speaker` |
+| 只改标注、字幕、字体、转场或显示开关 | `compose project.json -o build/speaker` |
 | 只改第二镜头的角度、时长或位移 | `render project.json -o build/speaker --shot open` |
 | 替换模型、外部贴图、渲染器或全局画质 | `render project.json -o build/speaker` |
 
@@ -184,7 +221,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.3.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 联动、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.4.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 联动、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 

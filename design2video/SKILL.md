@@ -1,11 +1,11 @@
 ---
 name: design2video
-description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, product turntables, studio lighting, material variants, detail shots, exploded assemblies, competition storyboards and shot-level edits in Chinese or English.
+description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, competition storyboards and shot-level edits in Chinese or English.
 ---
 
 # Design2Video
 
-Work in the user's project directory. Resolve `scripts/d2v.py` relative to this file. Run it with Python 3.10+ and Pillow 10.1+. Use `doctor` to locate Blender, FFmpeg and FFprobe. Set BLENDER, FFMPEG or FFPROBE to executable paths when needed.
+Work in the user's project directory. Resolve `scripts/d2v.py` relative to this file. Run it with Python 3.10+ and Pillow 11+. Use `doctor` to locate Blender, FFmpeg and FFprobe. Set BLENDER, FFMPEG or FFPROBE to executable paths when needed.
 
 ## Direct
 
@@ -38,6 +38,15 @@ Use a lens pair in mm to enable perspective. Width is still the intended short-e
 Materials maps mesh names or selectors to objects with type oak, linen, aluminum or matte, optional color #RRGGBB, roughness 0–1 and positive scale up to 50. Apply palette first, then project materials, then shot materials. Label procedural finishes as studies. Use matched angles and framing across a material wipe.
 
 Put transition on the incoming shot with type dissolve or wipe and integer frames. The first shot has no incoming transition. Plan exact output by subtracting all overlap frames from the summed shot lengths. Keep at least one unshared frame per shot. Boards show raw shots. Check transition frames in the encoded film. Compose can revise transitions without rendering. Re-render affected shots after lens, lighting or material changes.
+
+## Explain a product
+
+Adapt [annotated.json](assets/annotated.json) for technical graphics. Add overlays to each shot. Use compose with existing clean frame sequences, scene.blend and model.json when only annotations change. Projection uses saved cameras and mesh bounding boxes. Use trusted local files. Screen graphics are in the film, not baked into Blender meshes.
+
+- For callout set target, text, optional detail, swatch hex and side left/right. Order each side from top to bottom. Numbering follows list order unless numbered is false on the shot. Use clean to suppress the large title near callouts. Confirm material descriptions or identify them as proposals.
+- Anchor is a fraction [x,y,z] in the current world-axis-aligned bounding box, default center. Choose a visible region. These points can be hidden by other meshes and need visual review. Dimension takes target, axis x/y/z, optional anchor and signed offset as a fraction of layout height. Label as bounding-box reference. Only known Rhino units are mapped. Never claim manufacturing accuracy or infer millimeters from u.
+- Flow takes two or more points, each with target and optional anchor. Process takes 2–5 short steps. Use these as conceptual paths or sequences. Both default to native. Use engine manim only in an environment with the optional Manim dependency. Subtitle takes a single line of text. Keep process and subtitle ranges disjoint.
+- Optional start/end are seconds local to each shot. Match subtitles to shot timing. For captions, return subtitles.srt alongside the burned-in MP4. Check legibility at the start, middle, end and overlaps, plus any off-screen warnings. Manually adjust anchors, timing and framing for any occlusion or crossing.
 
 ## Review and deliver
 

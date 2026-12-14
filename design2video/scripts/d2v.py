@@ -16,6 +16,11 @@ if (Path(__file__).parent / "_deps").is_dir():
 
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
+if __package__:
+    from . import graphics
+else:
+    import graphics
+
 HERE = Path(__file__).resolve().parent
 DEMO = HERE.parent / "assets" / "dial.json"
 WORKER = HERE / "studio.py"
@@ -197,6 +202,7 @@ def load(path):
         shot["frames"] = round(seconds * data["fps"])
         check(2 <= shot["frames"] <= 1048574, f"{name}: need at least 2 frames")
         validate_look(shot)
+        graphics.validate(shot)
         for key in (
             "pitch",
             "yaw",
@@ -294,6 +300,8 @@ def geometry(job, shot):
                 "ink",
                 "clean",
                 "transition",
+                "overlays",
+                "numbered",
                 "materials",
                 "style",
             )
@@ -337,15 +345,7 @@ def render(job, only):
             save(out / shot["id"] / "complete.json", geometry(job, shot))
 
 
-def typography(job, shot, index):
-    w, h = job["size"]
-    layer = Image.new("RGBA", (w, h))
-    if shot.get("clean") or not shot.get("label"):
-        return layer
-    draw = ImageDraw.Draw(layer)
-    color = "#ffffff" if shot.get("ink") == "light" else "#171d22"
-    x, y = int(0.058 * w), int(0.33 * h)
-    unit = min(w / 1.77, h)
+def font_family(job):
     family = job.get("font")
     if not family:
         family = next(
@@ -360,6 +360,20 @@ def typography(job, shot, index):
             ),
             None,
         )
+
+    return family
+
+
+def typography(job, shot, index):
+    w, h = job["size"]
+    layer = Image.new("RGBA", (w, h))
+    if shot.get("clean") or not shot.get("label"):
+        return layer
+    draw = ImageDraw.Draw(layer)
+    color = "#ffffff" if shot.get("ink") == "light" else "#171d22"
+    x, y = int(0.058 * w), int(0.33 * h)
+    unit = min(w / 1.77, h)
+    family = font_family(job)
 
     def line(text, at, scale, max_width):
         size = max(9, round(unit * scale))
@@ -398,11 +412,15 @@ def mix_frames(a, b, kind, t):
 def compose(job):
     out = Path(job["out"])
     board = job["mode"] == "board"
+    if not board:
+        job = graphics.caption_timeline(job)
     w, h = job["size"]
     tiles = []
     warnings = []
     total = 0
     pipe = None
+    family = font_family(job)
+    tracking = graphics.prepare(job, out, frames, tool)
     if not board:
         for shot in job["shots"]:
             stamp = out / shot["id"] / "complete.json"
@@ -451,6 +469,7 @@ def compose(job):
         if ImageStat.Stat(im.resize((32, 18)).convert("L")).mean[0] < 5:
             warnings.append(f"Near black: {shot['id']} frame {i}")
         im.paste(layer, mask=layer.getchannel("A"))
+        graphics.draw_graphics(im, shot, i, job, tracking, family, warnings)
         return im
 
     try:
@@ -527,6 +546,9 @@ def compose(job):
         )
         report["stream"] = info[0]
         (out / "pending.mp4").replace(out / "film.mp4")
+        captions = graphics.subtitles(job)
+        if captions or (out / "subtitles.srt").is_file():
+            (out / "subtitles.srt").write_text(captions, encoding="utf8")
     save(out / "report.json", report)
     print(out, report)
 

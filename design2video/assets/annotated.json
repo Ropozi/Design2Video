@@ -1,0 +1,300 @@
+{
+  "model": "demo",
+  "title": "FORM / 01",
+  "fps": 24,
+  "size": [
+    1280,
+    720
+  ],
+  "samples": 12,
+  "shots": [
+    {
+      "id": "orbit",
+      "seconds": 3,
+      "yaw": [
+        -29,
+        32
+      ],
+      "pitch": [
+        28,
+        42
+      ],
+      "width": [
+        5.05,
+        4.86
+      ],
+      "shift": 0.132,
+      "clean": true,
+      "overlays": [
+        {
+          "type": "callout",
+          "target": "Cap",
+          "text": "Rotary dial",
+          "detail": "Soft-touch finish",
+          "anchor": [
+            0.36,
+            0.48,
+            1
+          ],
+          "swatch": "#23292D",
+          "start": 0
+        },
+        {
+          "type": "callout",
+          "target": "Housing",
+          "text": "Enclosure",
+          "detail": "Chalk white",
+          "anchor": [
+            0.08,
+            0.18,
+            0.7
+          ],
+          "swatch": "#EEEAE0",
+          "start": 0.42
+        },
+        {
+          "type": "callout",
+          "target": "Tray",
+          "text": "Base",
+          "detail": "Graphite",
+          "anchor": [
+            0.23,
+            0.02,
+            0.3
+          ],
+          "swatch": "#434A51",
+          "start": 0.82
+        },
+        {
+          "type": "subtitle",
+          "text": "DIAL    /    Materials and finishes",
+          "start": 0
+        }
+      ]
+    },
+    {
+      "id": "detail",
+      "seconds": 2,
+      "yaw": [
+        51,
+        70
+      ],
+      "pitch": [
+        23,
+        35
+      ],
+      "width": [
+        1.72,
+        1.42
+      ],
+      "target": [
+        -0.14,
+        -0.55,
+        1.36
+      ],
+      "shift": 0.04,
+      "ink": "light",
+      "clean": true,
+      "overlays": [
+        {
+          "type": "process",
+          "steps": [
+            "Turn dial",
+            "Read angle",
+            "Send signal"
+          ],
+          "color": "#FF8D40"
+        }
+      ]
+    },
+    {
+      "id": "explode",
+      "seconds": 3,
+      "yaw": [
+        29,
+        10
+      ],
+      "pitch": [
+        24,
+        20
+      ],
+      "width": [
+        4.95,
+        6.05
+      ],
+      "shift": 0.125,
+      "lift": [
+        0,
+        1.14
+      ],
+      "spread": [
+        0,
+        1
+      ],
+      "parts": {
+        "Circuit": [
+          0,
+          0,
+          0.69
+        ],
+        "Body": [
+          0,
+          0,
+          1.39
+        ],
+        "Dial": [
+          0,
+          0,
+          2.32
+        ]
+      },
+      "clean": true,
+      "overlays": [
+        {
+          "type": "callout",
+          "target": "Wheel",
+          "text": "Dial",
+          "detail": "Rotary input",
+          "anchor": [
+            0.16,
+            0.12,
+            0.55
+          ],
+          "start": 0
+        },
+        {
+          "type": "callout",
+          "target": "Housing",
+          "text": "Housing",
+          "detail": "Upper shell",
+          "anchor": [
+            0.08,
+            0.14,
+            0.54
+          ],
+          "start": 0.32
+        },
+        {
+          "type": "callout",
+          "target": "Board",
+          "text": "Circuit",
+          "detail": "Signal path",
+          "anchor": [
+            0.14,
+            0.02,
+            0.5
+          ],
+          "start": 0.56
+        },
+        {
+          "type": "callout",
+          "target": "Tray",
+          "text": "Base",
+          "detail": "Lower shell",
+          "anchor": [
+            0.09,
+            0.09,
+            0.5
+          ],
+          "start": 0.78
+        },
+        {
+          "type": "flow",
+          "engine": "native",
+          "points": [
+            {
+              "target": "Encoder",
+              "anchor": [
+                0.5,
+                0.5,
+                1
+              ]
+            },
+            {
+              "target": "Board",
+              "anchor": [
+                0.58,
+                0.55,
+                1
+              ]
+            },
+            {
+              "target": "IC.003",
+              "anchor": [
+                0.5,
+                0.5,
+                1
+              ]
+            }
+          ],
+          "speed": 0.38,
+          "color": "#39E4CF",
+          "start": 1.35
+        },
+        {
+          "type": "subtitle",
+          "text": "Signal path   /   Concept illustration",
+          "start": 1.3
+        }
+      ]
+    },
+    {
+      "id": "return",
+      "seconds": 3,
+      "yaw": [
+        10,
+        -22
+      ],
+      "pitch": [
+        20,
+        42
+      ],
+      "width": [
+        6.05,
+        4.94
+      ],
+      "shift": 0.125,
+      "lift": [
+        1.14,
+        0
+      ],
+      "spread": [
+        1,
+        0
+      ],
+      "parts": {
+        "Circuit": [
+          0,
+          0,
+          0.69
+        ],
+        "Body": [
+          0,
+          0,
+          1.39
+        ],
+        "Dial": [
+          0,
+          0,
+          2.32
+        ]
+      },
+      "clean": false,
+      "overlays": [
+        {
+          "type": "dimension",
+          "axis": "x",
+          "target": "Tray",
+          "offset": 0.056,
+          "anchor": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "label": "Base",
+      "caption": "WIDTH    /    MODEL UNITS"
+    }
+  ]
+}
