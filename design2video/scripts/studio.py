@@ -10,6 +10,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cinema
+import framing
 import rhino_bridge
 import semantics
 
@@ -308,10 +309,17 @@ for shot in job["shots"]:
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=str(folder / "scene.blend"), compress=True)
     if job["mode"] == "board":
+        checks = []
         for frame in sorted({1, (scene.frame_end + 1) // 2, scene.frame_end}):
             scene.frame_set(frame)
+            if job.get("audit"):
+                checks.append(framing.measure(scene, objects, shot))
             scene.render.filepath = str(folder / f"f_{frame:04}.png")
             bpy.ops.render.render(write_still=True)
+        if checks:
+            (folder / "checks.json").write_text(
+                json.dumps(checks, indent=2), encoding="utf8"
+            )
     else:
         bpy.ops.render.render(animation=True)
     for item in [cam, cam.data, *offsets]:

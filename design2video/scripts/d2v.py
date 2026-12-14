@@ -109,7 +109,7 @@ def validate_timing(shots):
         )
 
 
-def load(path):
+def load(path, *, planning=False):
     if path.suffix.lower() in {".3dm", ".glb", ".gltf", ".obj"}:
         data = {
             "model": path.name,
@@ -127,6 +127,8 @@ def load(path):
     else:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     check(isinstance(data, dict), "Expected project object")
+    if planning:
+        data["shots"] = [{"id": "inspect", "seconds": 2}]
     model = data.get("model")
     check(isinstance(model, str), "Set model to demo or a model file")
     if model != "demo":
@@ -295,6 +297,8 @@ def geometry(job, shot):
             for k, v in shot.items()
             if k
             not in (
+                "framing",
+                "auto_detail",
                 "label",
                 "caption",
                 "ink",
@@ -311,7 +315,8 @@ def geometry(job, shot):
 
 def render(job, only):
     out = Path(job["out"])
-    selected = [s for s in job["shots"] if not only or only == s["id"]]
+    ids = {only} if isinstance(only, str) else only
+    selected = [s for s in job["shots"] if not ids or s["id"] in ids]
     check(selected, "Unknown --shot")
     (out / "model.json").unlink(missing_ok=True)
     if Path(job["model"]).suffix.lower() == ".3dm":
@@ -554,7 +559,15 @@ def compose(job):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["direct"]:
+        if __package__:
+            from . import director
+        else:
+            import director
+        return director.run(sys.modules[__name__], sys.argv[2:])
+    p = argparse.ArgumentParser(
+        description=__doc__, epilog="For automated planning, run d2v.py direct --help."
+    )
     p.add_argument("mode", choices=["doctor", "inspect", "board", "render", "compose"])
     p.add_argument("project", nargs="?", type=Path, default=DEMO)
     p.add_argument("-o", "--out", type=Path, default=Path("build"))
@@ -592,5 +605,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as e:
+    except (OSError, ValueError, TypeError, subprocess.CalledProcessError) as e:
         sys.exit(str(e))

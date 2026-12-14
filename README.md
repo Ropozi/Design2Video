@@ -4,11 +4,11 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[下载 v0.4.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.4.0) · [高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.4.0/annotated.mp4) · [分镜配置](design2video/assets/annotated.json) · [MIT](LICENSE)
+[下载 v0.5.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.5.0) · [高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.5.0/directed.mp4) · [导演简报](design2video/assets/brief.json) · [MIT](LICENSE)
 
-![旋钮控制器的材质引线、信号路径、拆装编号和动态尺寸](docs/annotated.gif)
+![Dial 从整体到滚花与按钮，再回到全景的自动分镜](docs/director.jpg)
 
-*Dial / Annotated*　11 秒，4 个镜头，264 帧。引线跟随镜头与零件运动。流程和信号路径为概念示意，数字 u 表示模型单位。上图为压缩预览。
+*Dial / Directed*　30 秒，6 个镜头，720 帧。给出产品说明和两个重点零件，系统从模型计算构图，检查预览后输出可编辑工程。上图是实际成片抽帧。
 
 ## 用 Codex 制作第一条短片
 
@@ -37,7 +37,62 @@ if (!(Test-Path "$root/skills/design2video")) {
 
 Codex 负责理解需求、选取镜头和看图修正。命令行负责执行明确的分镜参数。渲染脚本在本地运行，无需另配模型 API。只打开可信模型及其外部依赖。
 
-## v0.4.0 · 动态技术标注与原理动画
+## v0.5.0 · 自动导演
+
+```sh
+python design2video/scripts/d2v.py direct --brief design2video/assets/brief.json --seconds 30 -o build/film
+python design2video/scripts/d2v.py direct --resume -o build/film --film
+```
+
+第一条命令用内置 Dial 模型生成分镜和审查报告。第二条复用已通过的分镜并渲染成片。首次运行也可直接加 `--film`。只要剧本和分镜参数时加 `--plan-only`。检查模型需要本机 Blender，脚本不调用在线大模型。
+
+使用自己的模型时，在 direct 后写入 3DM、OBJ、GLB、glTF 文件路径或含 model 的项目 JSON。JSON 提供模型、角色、材质、风格、分辨率和采样参数，原有 shots 不参与自动规划。要原样执行手写分镜，请用 render。
+
+```sh
+python design2video/scripts/d2v.py direct product.glb --brief brief.json --seconds 60 -o build/product-film
+```
+
+### 设计说明与镜头
+
+Codex 可以先阅读你提供的展板与设计说明，提炼成简报。命令行读取 UTF-8 JSON 或 TXT，不能独立解析展板图片。TXT 前三条非空行依次为标题、问题、设计思路，剩余每行代表一个重点。JSON 可精确指定零件、风格和结尾。在 [示例简报](design2video/assets/brief.json) 基础上修改即可。
+
+```json
+{
+  "title": "Dial",
+  "problem": "如何通过触觉区分操作？",
+  "concept": "旋钮与按键分区布置",
+  "features": [
+    {"part": "Wheel", "text": "滚花边缘提供触觉提示"},
+    {"part": "Key", "text": "橙色按键与深色按键形成对比"}
+  ],
+  "closing": "桌面控制器",
+  "style": "competition"
+}
+```
+
+特写优先使用 part 指定的网格，其次查找文案中的对象名，最后按零件角色与尺寸排序。请从 inspect/model.json 核对名称、用途和文字对应关系。未提供文案时使用产品名和零件名，不自动声称性能数据。
+
+| 目标时长 | 基础镜头数 | 每镜检查 |
+| --- | ---: | --- |
+| 30 秒 | 6 | 首、中、尾帧 |
+| 60 秒 | 10 | 首、中、尾帧 |
+| 90 秒 | 14 | 首、中、尾帧 |
+| 180 秒 | 26 | 首、中、尾帧 |
+
+支持 6–600 整秒。特写数量较多时镜头数会相应增加。时长按帧分配，保留开场、设计思路和收尾。长片建议提供更多真实设计要点，减少重复机位。
+
+### 如何复查与返工
+
+- `project.json` 可编辑。每个镜头包含 framing 记录，保留它与相机数组后运行 `direct --resume -o 输出目录`。若模型主文件或角色发生变化，请换新目录。外部材质或贴图改动也应使用新目录。
+- `storyboard.md` 列出帧区间、零件、机位角度和字幕。`board/board.jpg` 每行对应一个镜头。
+- `review.json` 记录各轮实际渲染的镜头、投影范围、重点零件射线命中数和剩余问题。原计划首次修正前备份到 `before-repair.json`。正式成片写到 `render/film.mp4`。
+- 自动导演使用静态正交镜头，沿相机弧线计算 13 个角度的包围盒投影，给标题和字幕留出空间。低采样预览检测裁切与文字预留区冲突，特写还会检查 9 条射线的首个命中对象。整机镜头检查全部网格，特写允许周边零件出框。
+- 每次运行最多自动修正一轮。目标被遮挡时尝试其他视角。找不到可见角度的自动候选可以改为全景，指定的重点零件会保留并提示复查。未解决问题时 direct 暂停正式编码。确认属于有意裁切时可用普通 render 执行指定工程。
+- 检查基于几何采样，无法保证逐帧可见、文字可读或审美质量。细小、空心、透明零件可能误报或漏报。自定义复杂运镜、拆装、引线和转场仍适合手写分镜流程。
+
+## 动态技术标注与原理动画
+
+[标注动画](docs/annotated.gif) · [分镜配置](design2video/assets/annotated.json) · [11 秒样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.4.0/annotated.mp4)
 
 ```sh
 python design2video/scripts/d2v.py board design2video/assets/annotated.json -o build/annotated
@@ -221,7 +276,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.4.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 联动、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.5.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 联动、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 

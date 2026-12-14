@@ -1,0 +1,17 @@
+{
+  "title": "Dial",
+  "style": "competition",
+  "problem": "A tactile control for the desktop",
+  "concept": "One rotary dial and two keys",
+  "features": [
+    {
+      "part": "Wheel",
+      "text": "Knurled edge  /  Rotary input"
+    },
+    {
+      "part": "Key",
+      "text": "Vermilion  /  Function key"
+    }
+  ],
+  "closing": "Desktop controller   /   Form study"
+}

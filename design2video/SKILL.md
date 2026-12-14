@@ -1,6 +1,6 @@
 ---
 name: design2video
-description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, competition storyboards and shot-level edits in Chinese or English.
+description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, competition storyboards, automatic camera fitting, visual checks and targeted shot repairs in Chinese or English.
 ---
 
 # Design2Video
@@ -12,6 +12,14 @@ Work in the user's project directory. Resolve `scripts/d2v.py` relative to this 
 Identify the audience, product promise, visible evidence, delivery format and duration. Distinguish design intent from tested performance. Translate the brief into a short shot list with a visual purpose, framing, movement and duration for each cut. Favor a single legible action per shot. For example, reveal the silhouette, isolate the interaction detail, then show how related parts fit. Preserve requested timing and copy.
 
 Use the supplied model. For unsupported CAD formats, export a static GLB copy with separate named parts via available CAD tools, preserving the source. If no conversion is available, request GLB/OBJ and complete any possible storyboard work. The built-in demo is for examples only. Use trusted assets and keep private outputs local unless publication is requested.
+
+## Plan and review automatically
+
+Use the direct command for a new static-model film. Read supplied posters and design notes with available image or document tools. Extract the title, evidenced problem, concept, visible features and closing. Keep unsupported claims out of the script. Save a working brief following [brief.json](assets/brief.json). Use the exact mesh names from inspect for features. A role or layer may cover several parts, so select the actual visible mesh that demonstrates the claim. If an image or document is unreadable, state what was accessible. The CLI consumes the extracted brief, not raw poster pixels.
+
+Run python <script> direct product.glb --brief brief.json --seconds 30 -o work. Choose 30, 60, 90 or 180 seconds for competition templates or specify 6–600 whole seconds. Omit the positional source only for the example Dial model. A JSON source supplies model, style, format and materials. Direct replaces the source shot list with a fresh plan in the new output directory. Use the normal render command for a supplied timeline that should be preserved.
+
+Read work/storyboard.md, work/review.json and view work/board/board.jpg. For plan-only requests add --plan-only. The planner uses static orthographic camera fits and sampled visibility checks. Explicit feature choices remain unchanged even if hidden. Inspect remaining issues, technical labels, factual accuracy, continuity and visual quality. Edit work/project.json while preserving framing metadata. Then run python <script> direct --resume -o work --film for a full render. Direct allows one automatic repair pass per invocation and saves before-repair.json if needed. Reuse the same output folder only for that project. External textures or mesh dependencies changed in place require a fresh folder. Use normal commands for manual cinematic cameras and moving assemblies.
 
 ## Stage
 
