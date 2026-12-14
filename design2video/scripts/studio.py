@@ -9,6 +9,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cinema
 import rhino_bridge
 import semantics
 
@@ -20,7 +21,8 @@ scene = bpy.context.scene
 
 def material(name, color, metal=0.0, rough=0.35):
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
+    if not mat.node_tree:
+        mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (*color, 1)
     bsdf.inputs["Metallic"].default_value = metal
@@ -183,6 +185,9 @@ def import_model():
                 obj.data = obj.data.copy()
             obj.data.materials.clear()
             obj.data.materials.append(paint)
+    cinema.apply_finishes(
+        scene, job.get("materials", {}), groups, bounds, semantics.resolve, material
+    )
     info = {
         **source,
         "parts": parts,
@@ -229,33 +234,31 @@ def studio():
     r.image_settings.color_mode = "RGB"
     r.image_settings.compression = 12
     r.use_persistent_data = True
-    scene.world = bpy.data.worlds.new("Softbox")
-    scene.world.color = (0.34, 0.36, 0.4)
-    bpy.ops.mesh.primitive_plane_add(size=300, location=(0, 0, -0.005))
-    bpy.context.object.data.materials.append(
-        material("Sweep", (0.53, 0.55, 0.565), 0, 0.72)
-    )
-    for pos, power, size in [
-        ((-4, -4, 8), 870, 5),
-        ((3, 5, 6), 960, 4),
-        ((5, -3, 3), 220, 3),
-    ]:
-        bpy.ops.object.light_add(type="AREA", location=pos)
-        light = bpy.context.object
-        light.data.energy, light.data.size = power, size
-        light.rotation_euler = (-Vector(pos)).to_track_quat("-Z", "Y").to_euler()
+    rig = cinema.rig(scene, material)
     bpy.ops.object.camera_add()
     cam = scene.camera = bpy.context.object
     cam.data.type = "ORTHO"
-    return cam
+    return cam, rig
 
 
 height, objects, groups, bounds = import_model()
 if job["mode"] == "inspect":
     sys.exit(0)
-cam = studio()
+cam, rig = studio()
 aspect = scene.render.resolution_x / scene.render.resolution_y
 for shot in job["shots"]:
+    originals = {}
+    for selector in shot.get("materials", {}):
+        for name in semantics.resolve(selector, groups, bounds):
+            if name not in originals:
+                originals[name] = objects[name].data
+                objects[name].data = originals[name].copy()
+    cinema.apply_finishes(
+        scene, shot.get("materials", {}), groups, bounds, semantics.resolve, material
+    )
+    strip = cinema.light(
+        scene, rig, shot.get("style", job.get("style", "classic")), shot.get("sweep", 0)
+    )
     scene.frame_start, scene.frame_end = 1, shot["frames"]
     folder = out / shot["id"]
     folder.mkdir(exist_ok=True)
@@ -276,29 +279,27 @@ for shot in job["shots"]:
         offsets[obj] = (obj.location.copy(), local)
     for frame in range(1, scene.frame_end + 1):
         t = (frame - 1) / max(1, scene.frame_end - 1)
-        t = t * t * (3 - 2 * t)
+        if shot.get("ease") != "linear":
+            t = t * t * (3 - 2 * t)
 
         def at(key, default, shot=shot, t=t):
             start, end = shot.get(key, [default, default])
             return start + (end - start) * t
 
-        a, e = math.radians(at("yaw", 25)), math.radians(at("pitch", 32))
-        direction = Vector(
-            (math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))
-        )
+        cinema.animate_strip(strip, t, frame)
+        direction, right, distance, span = cinema.camera(cam, shot, aspect, at, frame)
         cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
-        cam.data.ortho_scale = at("width", 7.4) * max(1, aspect)
-        right = Vector((math.cos(a), math.sin(a), 0))
         target = Vector(aim)
         target.z += at("lift", 0)
         cam.location = (
             target
-            + direction * 24
-            - right * shot.get("shift", 0) * cam.data.ortho_scale
+            + direction * distance
+            + right * (at("slide", 0) - shot.get("shift", 0) * span)
         )
         cam.keyframe_insert("location", frame=frame)
         cam.keyframe_insert("rotation_euler", frame=frame)
         cam.data.keyframe_insert("ortho_scale", frame=frame)
+        cam.data.keyframe_insert("lens", frame=frame)
         for obj, (base, delta) in offsets.items():
             obj.location = base + delta * at("spread", 0)
             obj.keyframe_insert("location", frame=frame)
@@ -317,4 +318,8 @@ for shot in job["shots"]:
         item.animation_data_clear()
     for obj, (base, _) in offsets.items():
         obj.location = base
+    for name, mesh in originals.items():
+        temporary = objects[name].data
+        objects[name].data = mesh
+        bpy.data.meshes.remove(temporary)
     bpy.context.view_layer.update()

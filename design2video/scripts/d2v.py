@@ -49,6 +49,61 @@ def vector(value, n):
     )
 
 
+def validate_look(config):
+    check(
+        config.get("style", "classic")
+        in ("classic", "tech", "industrial", "nordic", "competition"),
+        "Unknown style",
+    )
+    rules = config.get("materials", {})
+    check(isinstance(rules, dict), "Expected a materials object")
+    for name, spec in rules.items():
+        check(
+            isinstance(spec, dict)
+            and spec.get("type") in ("oak", "linen", "aluminum", "matte"),
+            f"{name}: invalid material type",
+        )
+        check(
+            set(spec) <= {"type", "color", "roughness", "scale"},
+            f"{name}: unknown material parameter",
+        )
+        if "color" in spec:
+            check(
+                isinstance(spec["color"], str)
+                and re.fullmatch("#[0-9a-fA-F]{6}", spec["color"]),
+                f"{name}: expected #RRGGBB",
+            )
+        rough, scale = spec.get("roughness", 0.5), spec.get("scale", 1)
+        check(
+            vector([rough, scale], 2) and 0 <= rough <= 1 and 0 < scale <= 50,
+            f"{name}: invalid roughness or scale",
+        )
+
+
+def overlap(shot):
+    return shot.get("transition", {}).get("frames", 0)
+
+
+def validate_timing(shots):
+    for i, shot in enumerate(shots):
+        if "transition" in shot:
+            tr = shot["transition"]
+            check(
+                i > 0
+                and isinstance(tr, dict)
+                and tr.get("type") in ("wipe", "dissolve")
+                and type(tr.get("frames")) is int
+                and tr["frames"] > 0,
+                f"{shot['id']}: invalid incoming transition",
+            )
+    for i, shot in enumerate(shots):
+        outgoing = overlap(shots[i + 1]) if i + 1 < len(shots) else 0
+        check(
+            overlap(shot) + outgoing < shot["frames"],
+            f"{shot['id']}: transitions exceed shot length",
+        )
+
+
 def load(path):
     if path.suffix.lower() in {".3dm", ".glb", ".gltf", ".obj"}:
         data = {
@@ -111,6 +166,7 @@ def load(path):
         and all(isinstance(v, str) and v.strip() for v in roles.values()),
         "Expected object to role mapping",
     )
+    validate_look(data)
     shots = data.get("shots")
     check(isinstance(shots, list) and shots, "Add shots")
     seen = set()
@@ -140,7 +196,18 @@ def load(path):
         check(vector([seconds], 1) and 0 < seconds <= 3600, f"{name}: invalid seconds")
         shot["frames"] = round(seconds * data["fps"])
         check(2 <= shot["frames"] <= 1048574, f"{name}: need at least 2 frames")
-        for key in ("pitch", "yaw", "width", "lift", "spread", "target"):
+        validate_look(shot)
+        for key in (
+            "pitch",
+            "yaw",
+            "width",
+            "lift",
+            "spread",
+            "target",
+            "slide",
+            "rack",
+            "lens",
+        ):
             if key in shot:
                 check(
                     vector(shot[key], 3 if key == "target" else 2),
@@ -153,12 +220,33 @@ def load(path):
         check(
             all(0 < x < 90 for x in shot.get("pitch", [])), "Use pitch between 0 and 90"
         )
+        check(
+            all(10 <= x <= 300 for x in shot.get("lens", [])),
+            f"{name}: lens must be 10–300 mm",
+        )
+        check("rack" not in shot or "fstop" in shot, f"{name}: rack needs fstop")
+        if "fstop" in shot:
+            check(
+                "lens" in shot
+                and vector([shot["fstop"]], 1)
+                and 0.1 <= shot["fstop"] <= 64,
+                f"{name}: fstop needs perspective lens and range 0.1–64",
+            )
+        check(
+            shot.get("ease", "smooth") in ("smooth", "linear"),
+            f"{name}: invalid easing",
+        )
+        check(
+            vector([shot.get("sweep", 0)], 1) and 0 <= shot.get("sweep", 0) <= 10000,
+            f"{name}: invalid sweep power",
+        )
         parts = shot.get("parts", {})
         check(
             isinstance(parts, dict) and all(vector(v, 3) for v in parts.values()),
             f"{name}: invalid parts",
         )
         check(not parts or "spread" in shot, f"{name}: missing spread")
+    validate_timing(shots)
     return data
 
 
@@ -173,6 +261,21 @@ def save(path, data):
 
 def geometry(job, shot):
     return {
+        **(
+            {"style": shot.get("style", job.get("style"))}
+            if "style" in shot or "style" in job
+            else {}
+        ),
+        **(
+            {"materials": [[k, v] for k, v in job["materials"].items()]}
+            if job.get("materials")
+            else {}
+        ),
+        **(
+            {"shot_materials": [[k, v] for k, v in shot["materials"].items()]}
+            if shot.get("materials")
+            else {}
+        ),
         **({"roles": job["roles"]} if job.get("roles") else {}),
         **(
             {"palette": [[k, v] for k, v in job["palette"].items()]}
@@ -184,7 +287,16 @@ def geometry(job, shot):
         "shot": {
             k: v
             for k, v in shot.items()
-            if k not in ("label", "caption", "ink", "clean")
+            if k
+            not in (
+                "label",
+                "caption",
+                "ink",
+                "clean",
+                "transition",
+                "materials",
+                "style",
+            )
         },
     }
 
@@ -272,6 +384,17 @@ def typography(job, shot, index):
     return layer
 
 
+def mix_frames(a, b, kind, t):
+    if kind == "dissolve":
+        return Image.blend(a, b, t)
+    if kind != "wipe":
+        raise ValueError("Unknown transition")
+    edge = round(a.width * t)
+    result = a.copy()
+    result.paste(b.crop((0, 0, edge, a.height)), (0, 0))
+    return result
+
+
 def compose(job):
     out = Path(job["out"])
     board = job["mode"] == "board"
@@ -319,17 +442,28 @@ def compose(job):
             ],
             stdin=subprocess.PIPE,
         )
+
+    def read_frame(shot, i, layer):
+        path = out / shot["id"] / f"f_{i:04}.png"
+        with Image.open(path) as src:
+            check(src.size == (w, h), f"Wrong dimensions {path}")
+            im = src.convert("RGB")
+        if ImageStat.Stat(im.resize((32, 18)).convert("L")).mean[0] < 5:
+            warnings.append(f"Near black: {shot['id']} frame {i}")
+        im.paste(layer, mask=layer.getchannel("A"))
+        return im
+
     try:
         for index, shot in enumerate(job["shots"], 1):
             layer = typography(job, shot, index)
+            following = job["shots"][index] if index < len(job["shots"]) else {}
+            n = overlap(following)
+            if n and pipe:
+                incoming = typography(job, following, index + 1)
             for i in frames(shot, board):
-                path = out / shot["id"] / f"f_{i:04}.png"
-                with Image.open(path) as src:
-                    check(src.size == (w, h), f"Wrong dimensions {path}")
-                    im = src.convert("RGB")
-                if ImageStat.Stat(im.resize((32, 18)).convert("L")).mean[0] < 5:
-                    warnings.append(f"Near black: {shot['id']} frame {i}")
-                im.paste(layer, mask=layer.getchannel("A"))
+                if pipe and i <= overlap(shot) and i not in frames(shot, True):
+                    continue
+                im = read_frame(shot, i, layer)
                 if i in frames(shot, True):
                     scale = min(480 / w, 720 / h)
                     tile = im.resize(
@@ -339,6 +473,14 @@ def compose(job):
                     if shot["frames"] == 2 and i == 1:
                         tiles.append(tile)
                 if pipe:
+                    if i <= overlap(shot):
+                        continue
+                    j = i - shot["frames"] + n
+                    if j > 0:
+                        other = read_frame(following, j, incoming)
+                        im = mix_frames(
+                            im, other, following["transition"]["type"], j / (n + 1)
+                        )
                     pipe.stdin.write(im.tobytes())
                 total += 1
     finally:
@@ -350,8 +492,16 @@ def compose(job):
     for t, tile in enumerate(tiles):
         sheet.paste(tile, (t % 3 * tw, t // 3 * th))
     sheet.save(out / "board.jpg", quality=93)
-    report = {"frames": total, "size": [w, h], "warnings": warnings}
+    report = {
+        "frames": total,
+        "size": [w, h],
+        "warnings": list(dict.fromkeys(warnings)),
+    }
     if pipe:
+        check(
+            total == sum(s["frames"] - overlap(s) for s in job["shots"]),
+            "Unexpected timeline duration",
+        )
         check(pipe.returncode == 0, "Encoding failed")
         info = json.loads(
             subprocess.check_output(

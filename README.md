@@ -4,11 +4,11 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[下载 v0.2.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.2.0) · [高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.1.0/dial.mp4) · [分镜配置](design2video/assets/dial.json) · [MIT](LICENSE)
+[下载 v0.3.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.3.0) · [高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.3.0/studio.mp4) · [分镜配置](design2video/assets/studio.json) · [MIT](LICENSE)
 
-![Dial 桌面控制器的环绕、滚花特写、分层拆解与回装动画](docs/dial.gif)
+![Dial 桌面控制器的暗场扫光、微距和材质切换](docs/studio.gif)
 
-*Dial / 01*　原创概念模型，11 秒，4 个镜头，264 帧。上图是压缩预览。示例几何由 Blender 脚本生成，拆解表达部件层次，未验证制造公差或真实装配路径。
+*Dial / Studio*　10 秒，4 个镜头，240 帧。原创建模，Blender Cycles 实渲。通过扫光、微距和同机位划像比较铝合金、木纹与哑光外壳。上图为压缩预览。
 
 ## 用 Codex 制作第一条短片
 
@@ -37,7 +37,43 @@ if (!(Test-Path "$root/skills/design2video")) {
 
 Codex 负责理解需求、选取镜头和看图修正。命令行负责执行明确的分镜参数。渲染脚本在本地运行，无需另配模型 API。只打开可信模型及其外部依赖。
 
-## v0.2.0 · 从 Rhino 文件开始
+## v0.3.0 · 运镜、布光与材质
+
+新版示例使用同一套旋钮几何展示四种布光。保持旧项目的默认正交镜头和经典棚拍设置。
+
+```sh
+python design2video/scripts/d2v.py board design2video/assets/studio.json -o build/studio
+python design2video/scripts/d2v.py render design2video/assets/studio.json -o build/studio
+```
+
+| style | 适合的镜头 | 画面特点 |
+| --- | --- | --- |
+| tech | 消费电子开场 | 暗场、冷色轮廓光，适合配合浅色文字 |
+| industrial | 金属细节 | 较硬主光和高亮边缘 |
+| nordic | 家具与软装 | 暖色主光和米色地面 |
+| competition | 结构讲解 | 明亮中性背景与补光 |
+| classic | 旧版项目 | 延续原来的三灯布置 |
+
+在项目或镜头内设置 `style`。局部设置优先。以下是一个可放进内置 demo 分镜数组的镜头。
+
+```json
+{
+  "id": "close", "seconds": 3, "style": "industrial",
+  "focus": "Wheel", "width": [2.6, 2.1],
+  "lens": [70, 85], "pitch": [16, 26], "yaw": [12, 32],
+  "slide": [-0.2, 0.1], "fstop": 2.2, "rack": [-0.3, 0],
+  "sweep": 450, "ease": "smooth",
+  "materials": {"Housing": {"type": "aluminum", "color": "#8294A0", "roughness": 0.28}}
+}
+```
+
+- **镜头**　`lens` 为起止焦距，单位毫米，采用 36 mm 水平感光宽度。指定后启用透视相机。`width` 为观察点深度处的短边视野，减小它可以推近产品。固定视野改变焦距可得到滑动变焦效果。`slide` 沿相机右方平移，`lift` 沿世界竖直方向升降。`ease` 可选 smooth 或 linear。
+- **景深与扫光**　给透视相机设置 `fstop` 开启景深。`rack` 是对焦距离相对观察点深度的起止偏移，负值靠近镜头。位移沿用模型归一化单位。`sweep` 为横向移动条形灯的功率，单位瓦，默认关闭。
+- **材质**　`materials` 可写在顶层和镜头内，选择器与配色一致。先应用 palette，再处理全局和镜头材质。支持 oak、linen、aluminum、matte。可指定 color、roughness（0 至 1）、scale（大于 0 至 50）。材质使用各网格自身的归一化坐标生成，纹理比例与纹路方向属于效果示意。更换材质会覆盖所选网格的原有材质槽，原始文件不变。
+- **转场**　在后一个镜头添加 `"transition": {"type": "wipe", "frames": 24}`。wipe 从左向右划像，dissolve 交叉溶解，省略时直接切换。做材质对比时让两个镜头使用相同的相机、构图和几何姿态。分镜表展示各镜头原帧，转场见 MP4。
+- **时长**　成片帧数等于各镜头帧数之和减去所有重叠帧数。首镜头不接收转场，每个镜头至少保留一个非重叠帧。示例共渲染 276 帧，扣除 12 帧溶解和 24 帧划像后正好 10 秒。仅改转场时可运行 compose。换灯光、相机或材质需重新渲染受影响的镜头。
+
+## 从 Rhino 文件开始
 
 直接传入静态模型就能检查零件或生成 4 秒环绕。支持 3DM、GLB、glTF、OBJ。读取 3DM 使用主 Python 环境中的 rhino3dm 9.2，无需启动 Rhino 或为 Blender 安装插件。
 
@@ -69,7 +105,11 @@ python design2video/scripts/d2v.py render product.3dm -o build/product
 - 直接读取 Mesh 和具有完整渲染网格的 Brep、Extrusion。隐藏对象、隐藏图层、参考点线和文字点会记入跳过清单。块实例、未支持的几何或缺失网格会中止导入，详情见同目录的 `rhino.json`。请另存包含渲染网格的副本或导出网格模型。此版本不重建 NURBS 曲面，也不还原 Rhino 的完整材质与贴图。
 - 升级旧版时更新项目依赖，并将新版 design2video 文件夹复制到技能目录，保留自己的改动。初次安装命令会跳过已存在的目录。
 
-## 直接运行内置样片
+## 运行原版拆装样片
+
+[查看拆装动画](docs/dial.gif) · [分镜参数](design2video/assets/dial.json) · [11 秒 MP4](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.1.0/dial.mp4)
+
+拆解表达部件层次，未验证制造公差或实际装配路径。
 
 ```sh
 python design2video/scripts/d2v.py board -o build/dial
@@ -128,7 +168,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 | 改动 | 命令，接在 python design2video/scripts/d2v.py 后 |
 | --- | --- |
-| 只改标题、字体或显示开关 | `compose project.json -o build/speaker` |
+| 只改标题、字体、转场或显示开关 | `compose project.json -o build/speaker` |
 | 只改第二镜头的角度、时长或位移 | `render project.json -o build/speaker --shot open` |
 | 替换模型、外部贴图、渲染器或全局画质 | `render project.json -o build/speaker` |
 
@@ -136,7 +176,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ### 镜头参数
 
-- 相机采用正交投影。模型最长边缩放到 4，底面落在 Z=0。位置与位移使用该坐标系，不代表物理尺寸。
+- 相机默认采用正交投影。模型最长边缩放到 4，底面落在 Z=0。位置与位移使用该坐标系，不代表物理尺寸。
 - `yaw` 从 -Y 方向起算，`pitch` 是高于地平面的角度。二者与 `width`、`lift`、`spread` 均为起止值数组，使用平滑插值。
 - `width` 控制短边视野，数值越小镜头越近。`target` 指定三维观察点，`lift` 追加高度，`shift` 为主体向右移动的画幅比例。
 - `parts` 使用名称映射到世界坐标位移，乘以 `spread`。父子节点运动会叠加。回装时反向设置 `[1,0]`。
@@ -144,8 +184,8 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.2.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 联动、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.3.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 联动、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
-运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 只覆盖命令行与编码测试。
+运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 
 工作流借鉴 [Show Lab / Code2Video](https://github.com/showlab/Code2Video) 的规划、代码执行与视觉复核思路。本项目独立实现，以真实三维模型和可编辑镜头为核心。

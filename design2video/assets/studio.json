@@ -1,0 +1,150 @@
+{
+  "model": "demo",
+  "size": [
+    1280,
+    720
+  ],
+  "samples": 16,
+  "fps": 24,
+  "style": "tech",
+  "materials": {
+    "Housing": {
+      "type": "aluminum",
+      "color": "#778398"
+    },
+    "Cap": {
+      "type": "matte",
+      "color": "#25272D"
+    }
+  },
+  "shots": [
+    {
+      "id": "reveal",
+      "seconds": 3,
+      "yaw": [
+        -21,
+        26
+      ],
+      "pitch": [
+        12,
+        31
+      ],
+      "lens": [
+        70,
+        70
+      ],
+      "width": [
+        4.8,
+        4.45
+      ],
+      "sweep": 680,
+      "label": "Dial",
+      "caption": "01    /    ANODIZED",
+      "ink": "light",
+      "shift": 0.12
+    },
+    {
+      "id": "grain",
+      "seconds": 2.5,
+      "style": "industrial",
+      "yaw": [
+        36,
+        64
+      ],
+      "pitch": [
+        18,
+        27
+      ],
+      "lens": [
+        85,
+        85
+      ],
+      "width": [
+        1.7,
+        1.32
+      ],
+      "slide": [
+        -0.2,
+        0.12
+      ],
+      "target": [
+        0,
+        -0.65,
+        1.35
+      ],
+      "fstop": 2.2,
+      "rack": [
+        -0.28,
+        0
+      ],
+      "sweep": 440,
+      "transition": {
+        "type": "dissolve",
+        "frames": 12
+      }
+    },
+    {
+      "id": "oak",
+      "style": "nordic",
+      "seconds": 2.5,
+      "yaw": [
+        22,
+        22
+      ],
+      "pitch": [
+        45,
+        45
+      ],
+      "width": [
+        4.4,
+        4.4
+      ],
+      "lens": [
+        72,
+        72
+      ],
+      "materials": {
+        "Housing": {
+          "type": "oak"
+        }
+      },
+      "label": "Oak",
+      "caption": "02    /    NATURAL",
+      "shift": 0.12
+    },
+    {
+      "id": "matte",
+      "seconds": 3.5,
+      "style": "competition",
+      "yaw": [
+        22,
+        22
+      ],
+      "pitch": [
+        45,
+        45
+      ],
+      "width": [
+        4.4,
+        4.4
+      ],
+      "lens": [
+        72,
+        72
+      ],
+      "materials": {
+        "Housing": {
+          "type": "matte",
+          "color": "#B0C7B9"
+        }
+      },
+      "label": "Sage",
+      "caption": "03    /    MATTE",
+      "shift": 0.12,
+      "transition": {
+        "type": "wipe",
+        "frames": 24
+      }
+    }
+  ]
+}

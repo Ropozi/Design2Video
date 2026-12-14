@@ -1,6 +1,6 @@
 ---
 name: design2video
-description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, product turntables, detail shots, exploded assemblies, competition storyboards and shot-level edits in Chinese or English.
+description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, product turntables, studio lighting, material variants, detail shots, exploded assemblies, competition storyboards and shot-level edits in Chinese or English.
 ---
 
 # Design2Video
@@ -28,6 +28,16 @@ Copy [dial.json](assets/dial.json) into the working project as a starting point,
 - The longest bounding dimension is normalized to 4. The floor is Z=0. Default target is the center. Override target [x,y,z] to isolate a feature. Width is the visible span of the shorter frame dimension. Start at 7.4 and tighten after preview. Shift moves the subject right as a fraction of screen width. Lift moves the camera target vertically.
 - Parts maps exact object or group names to world-space [dx,dy,dz] in normalized units. Spread scales these offsets. Avoid moving both a parent and its child unless cumulative motion is intentional. Pair spread [0,1] with [1,0] for return. Match pose, camera and lift at the cut. Use confirmed directions or label as conceptual.
 - Label and caption sit at left. Reserve negative space using shift. Set ink to light on dark backgrounds or clean to true for a clean frame. The renderer produces a silent film.
+
+## Shoot and edit
+
+For art direction, adapt [studio.json](assets/studio.json). Keep product geometry fixed for finish comparisons. Select style at project or shot level. Use tech for dark rim lighting with light text, nordic for warm furniture, industrial for hard highlights, competition for neutral presentation, classic for the original setup. Sweep is a moving strip light in watts. Start near 300 and check specular clipping.
+
+Use a lens pair in mm to enable perspective. Width is still the intended short-edge span at the target. Reduce width to push in, animate slide to truck sideways, lift to crane and yaw to orbit. Fixed width with changing focal length gives a dolly zoom. A positive fstop enables depth of field with lens. Rack is a pair of offsets from target depth, in normalized units. Select smooth or linear ease. Omit lens for orthographic geometry views.
+
+Materials maps mesh names or selectors to objects with type oak, linen, aluminum or matte, optional color #RRGGBB, roughness 0–1 and positive scale up to 50. Apply palette first, then project materials, then shot materials. Label procedural finishes as studies. Use matched angles and framing across a material wipe.
+
+Put transition on the incoming shot with type dissolve or wipe and integer frames. The first shot has no incoming transition. Plan exact output by subtracting all overlap frames from the summed shot lengths. Keep at least one unshared frame per shot. Boards show raw shots. Check transition frames in the encoded film. Compose can revise transitions without rendering. Re-render affected shots after lens, lighting or material changes.
 
 ## Review and deliver
 
