@@ -1,0 +1,8 @@
+/build/
+/.venv/
+__pycache__/
+*.py[cod]
+*.blend*
+*.env
+.ruff_cache/
+.DS_Store

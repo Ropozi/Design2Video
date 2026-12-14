@@ -1,0 +1,4 @@
+interface:
+  display_name: "Design2Video"
+  short_description: "Direct and render industrial product films"
+  default_prompt: "Use $design2video to storyboard and render my product demo."

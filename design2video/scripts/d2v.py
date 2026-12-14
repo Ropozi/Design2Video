@@ -1,0 +1,365 @@
+"""Design2Video command-line director."""
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont, ImageStat
+
+HERE = Path(__file__).resolve().parent
+DEMO = HERE.parent / "assets" / "dial.json"
+WORKER = HERE / "studio.py"
+
+
+def tool(name):
+    path = shutil.which(os.environ.get(name.upper(), name))
+    if not path and name == "blender":
+        candidates = sorted(
+            Path(os.getenv("ProgramFiles", "C:/Program Files")).glob(
+                "Blender Foundation/Blender */blender.exe"
+            )
+        )
+        candidates += [Path("/Applications/Blender.app/Contents/MacOS/Blender")]
+        path = next((str(p) for p in reversed(candidates) if p.is_file()), None)
+    if not path:
+        raise ValueError(f"Set {name.upper()} to the executable path")
+    return path
+
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def vector(value, n):
+    return (
+        isinstance(value, list)
+        and len(value) == n
+        and all(type(x) in (int, float) and math.isfinite(x) for x in value)
+    )
+
+
+def load(path):
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    check(isinstance(data, dict), "Expected project object")
+    model = data.get("model")
+    check(isinstance(model, str), "Set model to demo or a model file")
+    if model != "demo":
+        src = (path.parent / model).resolve()
+        check(
+            src.is_file() and src.suffix.lower() in {".obj", ".glb", ".gltf"},
+            "Expected an existing OBJ, GLB or glTF",
+        )
+        data["model"] = str(src)
+        with src.open("rb") as stream:
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        data["model_sha256"] = digest.hexdigest()
+    size = data.setdefault("size", [1280, 720])
+    check(
+        vector(size, 2)
+        and all(type(x) is int and 128 <= x <= 8192 and x % 2 == 0 for x in size),
+        "Use even dimensions 128–8192",
+    )
+    for key, default, limit in [("fps", 24, 120), ("samples", 16, 4096)]:
+        x = data.setdefault(key, default)
+        check(type(x) is int and 1 <= x <= limit, f"Invalid {key}")
+    if "font" in data:
+        check(
+            isinstance(data["font"], str) and (path.parent / data["font"]).is_file(),
+            "Missing font",
+        )
+        data["font"] = str((path.parent / data["font"]).resolve())
+    shots = data.get("shots")
+    check(isinstance(shots, list) and shots, "Add shots")
+    seen = set()
+    for shot in shots:
+        check(isinstance(shot, dict), "Expected shot object")
+        name = shot.get("id", "")
+        check(
+            isinstance(name, str)
+            and re.fullmatch("[a-zA-Z0-9_-]{1,64}", name)
+            and name.lower() not in seen,
+            "Use unique, simple shot IDs",
+        )
+        seen.add(name.lower())
+        for key in ("label", "caption"):
+            check(
+                isinstance(shot.get(key, ""), str) and "\n" not in shot.get(key, ""),
+                f"{name}: use single-line {key}",
+            )
+        seconds = shot.get("seconds")
+        check(vector([seconds], 1) and 0 < seconds <= 3600, f"{name}: invalid seconds")
+        shot["frames"] = round(seconds * data["fps"])
+        check(2 <= shot["frames"] <= 1048574, f"{name}: need at least 2 frames")
+        for key in ("pitch", "yaw", "width", "lift", "spread", "target"):
+            if key in shot:
+                check(
+                    vector(shot[key], 3 if key == "target" else 2),
+                    f"{name}: invalid {key}",
+                )
+        check(
+            min(shot.get("width", [1])) > 0 and vector([shot.get("shift", 0)], 1),
+            f"{name}: invalid framing",
+        )
+        check(
+            all(0 < x < 90 for x in shot.get("pitch", [])), "Use pitch between 0 and 90"
+        )
+        parts = shot.get("parts", {})
+        check(
+            isinstance(parts, dict) and all(vector(v, 3) for v in parts.values()),
+            f"{name}: invalid parts",
+        )
+        check(not parts or "spread" in shot, f"{name}: missing spread")
+    return data
+
+
+def frames(shot, board):
+    n = shot["frames"]
+    return sorted({1, (n + 1) // 2, n}) if board else range(1, n + 1)
+
+
+def save(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf8")
+
+
+def geometry(job, shot):
+    return {
+        **{k: job[k] for k in ("model", "fps", "size", "samples")},
+        **({"model_sha256": job["model_sha256"]} if job["model"] != "demo" else {}),
+        "shot": {
+            k: v
+            for k, v in shot.items()
+            if k not in ("label", "caption", "ink", "clean")
+        },
+    }
+
+
+def render(job, only):
+    out = Path(job["out"])
+    selected = [s for s in job["shots"] if not only or only == s["id"]]
+    check(selected, "Unknown --shot")
+    if job["mode"] != "inspect":
+        for shot in selected:
+            (out / shot["id"] / "complete.json").unlink(missing_ok=True)
+    save(out / "job.json", dict(job, shots=selected))
+    subprocess.run(
+        [
+            tool("blender"),
+            "-b",
+            "--factory-startup",
+            "--disable-autoexec",
+            "--python-exit-code",
+            "1",
+            "-P",
+            str(WORKER),
+            "--",
+            str(out / "job.json"),
+        ],
+        check=True,
+    )
+    check((out / "model.json").exists(), "Missing model inventory")
+    if job["mode"] == "render":
+        for shot in selected:
+            save(out / shot["id"] / "complete.json", geometry(job, shot))
+
+
+def typography(job, shot, index):
+    w, h = job["size"]
+    layer = Image.new("RGBA", (w, h))
+    if shot.get("clean") or not shot.get("label"):
+        return layer
+    draw = ImageDraw.Draw(layer)
+    color = "#ffffff" if shot.get("ink") == "light" else "#171d22"
+    x, y = int(0.058 * w), int(0.33 * h)
+    unit = min(w / 1.77, h)
+    family = job.get("font")
+    if not family:
+        family = next(
+            (
+                p
+                for p in (
+                    "C:/Windows/Fonts/msyhbd.ttc",
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                    "/System/Library/Fonts/Helvetica.ttc",
+                )
+                if Path(p).exists()
+            ),
+            None,
+        )
+
+    def line(text, at, scale, max_width):
+        size = max(9, round(unit * scale))
+        while True:
+            font = (
+                ImageFont.truetype(family, size)
+                if family
+                else ImageFont.load_default(size=size)
+            )
+            if font.getlength(text) <= max_width * w:
+                break
+            size -= 1
+            check(size >= 8, f"Shorten text in {shot['id']}")
+        draw.text((x, at), text, font=font, fill=color, anchor="lt")
+
+    line(f"{index:02d}   /   {len(job['shots']):02d}", y, 0.025, 0.2)
+    draw.rectangle(
+        (x, y + 0.052 * unit, x + 0.052 * unit, y + 0.06 * unit), fill="#fa521d"
+    )
+    line(shot["label"], y + 0.098 * unit, 0.104, 0.237)
+    line(shot.get("caption", ""), y + 0.24 * unit, 0.021, 0.249)
+    return layer
+
+
+def compose(job):
+    out = Path(job["out"])
+    board = job["mode"] == "board"
+    w, h = job["size"]
+    tiles = []
+    warnings = []
+    total = 0
+    pipe = None
+    if not board:
+        for shot in job["shots"]:
+            stamp = out / shot["id"] / "complete.json"
+            check(
+                stamp.is_file()
+                and json.loads(stamp.read_text(encoding="utf8")) == geometry(job, shot),
+                f"Render shot {shot['id']} before composing",
+            )
+        pipe = subprocess.Popen(
+            [
+                tool("ffmpeg"),
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-s",
+                f"{w}x{h}",
+                "-r",
+                str(job["fps"]),
+                "-i",
+                "-",
+                "-an",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "16",
+                "-preset",
+                "fast",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(out / "pending.mp4"),
+            ],
+            stdin=subprocess.PIPE,
+        )
+    try:
+        for index, shot in enumerate(job["shots"], 1):
+            layer = typography(job, shot, index)
+            for i in frames(shot, board):
+                path = out / shot["id"] / f"f_{i:04}.png"
+                with Image.open(path) as src:
+                    check(src.size == (w, h), f"Wrong dimensions {path}")
+                    im = src.convert("RGB")
+                if ImageStat.Stat(im.resize((32, 18)).convert("L")).mean[0] < 5:
+                    warnings.append(f"Near black: {shot['id']} frame {i}")
+                im.paste(layer, mask=layer.getchannel("A"))
+                if i in frames(shot, True):
+                    scale = min(480 / w, 720 / h)
+                    tile = im.resize(
+                        (round(w * scale), round(h * scale)), Image.Resampling.LANCZOS
+                    )
+                    tiles.append(tile)
+                    if shot["frames"] == 2 and i == 1:
+                        tiles.append(tile)
+                if pipe:
+                    pipe.stdin.write(im.tobytes())
+                total += 1
+    finally:
+        if pipe:
+            pipe.stdin.close()
+            pipe.wait()
+    tw, th = tiles[0].size
+    sheet = Image.new("RGB", (3 * tw, len(job["shots"]) * th), "#151515")
+    for t, tile in enumerate(tiles):
+        sheet.paste(tile, (t % 3 * tw, t // 3 * th))
+    sheet.save(out / "board.jpg", quality=93)
+    report = {"frames": total, "size": [w, h], "warnings": warnings}
+    if pipe:
+        check(pipe.returncode == 0, "Encoding failed")
+        info = json.loads(
+            subprocess.check_output(
+                [
+                    tool("ffprobe"),
+                    "-v",
+                    "error",
+                    "-count_frames",
+                    "-show_entries",
+                    "stream=width,height,nb_read_frames,codec_name,duration",
+                    "-of",
+                    "json",
+                    str(out / "pending.mp4"),
+                ]
+            )
+        )["streams"]
+        check(
+            len(info) == 1
+            and info[0]["codec_name"] == "h264"
+            and int(info[0]["nb_read_frames"]) == total
+            and [info[0]["width"], info[0]["height"]] == [w, h],
+            "Output verification failed",
+        )
+        report["stream"] = info[0]
+        (out / "pending.mp4").replace(out / "film.mp4")
+    save(out / "report.json", report)
+    print(out, report)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("mode", choices=["doctor", "inspect", "board", "render", "compose"])
+    p.add_argument("project", nargs="?", type=Path, default=DEMO)
+    p.add_argument("-o", "--out", type=Path, default=Path("build"))
+    p.add_argument("--shot", help="Re-render one shot, reusing completed shots")
+    p.add_argument("--cpu", action="store_true")
+    args = p.parse_args()
+    if args.mode == "doctor":
+        for name in ("blender", "ffmpeg", "ffprobe"):
+            print(name, tool(name))
+        return
+    check(not args.shot or args.mode == "render", "--shot requires render")
+    job = load(args.project)
+    out = args.out.resolve() / ("render" if args.mode == "compose" else args.mode)
+    out.mkdir(parents=True, exist_ok=True)
+    job.update(out=str(out), mode=args.mode, device="CPU" if args.cpu else "AUTO")
+    if args.mode == "board":
+        ratio = min(1, 640 / max(job["size"]))
+        job["size"] = [2 * round(x * ratio / 2) for x in job["size"]]
+        job["samples"] = min(4, job["samples"])
+    if args.mode != "compose":
+        render(job, args.shot)
+    if args.mode == "inspect":
+        print((out / "model.json").read_text(encoding="utf8"))
+    else:
+        compose(job)
+        save(out / "timeline.json", job)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as e:
+        sys.exit(str(e))
