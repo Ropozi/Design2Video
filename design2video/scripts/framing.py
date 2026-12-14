@@ -16,6 +16,13 @@ def visible(scene, obj, direction):
     for local in [center] + [center.lerp(p, 0.68) for p in points]:
         origin = obj.matrix_world @ local + direction * 24
         hit = scene.ray_cast(graph, origin, -direction, distance=48)
+        # A light flag can cast shadows without obscuring the camera.
+        for _ in range(12):
+            if not hit[0] or (hit[4].visible_camera and not hit[4].hide_render):
+                break
+            hit = scene.ray_cast(
+                graph, hit[1] - direction * 0.0001, -direction, distance=48
+            )
         if hit[0] and hit[4] == obj:
             hits += 1
     return hits

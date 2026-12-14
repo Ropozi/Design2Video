@@ -162,6 +162,9 @@ def plan(config, info, brief, seconds):
             "font",
             "roles",
             "palette",
+            "auto_materials",
+            "hdri",
+            "brand",
             "materials",
         )
         if k in config
@@ -218,7 +221,7 @@ def plan(config, info, brief, seconds):
         }
         if purpose == "detail":
             shot["auto_detail"] = caption
-        if style == "tech":
+        if style in ("tech", "nocturne"):
             shot["ink"] = "light"
         if purpose in ("opening", "closing") and wide >= 1.25:
             shot.update(label=title, shift=0.14)
@@ -379,7 +382,7 @@ def run(api, argv):
             args.seconds if args.seconds is not None else 30,
         )
         for k in ("model", "font"):
-            if k in project and project[k] != "demo":
+            if k in project and project[k] not in ("demo", "orris"):
                 try:
                     project[k] = os.path.relpath(project[k], root)
                 except ValueError:

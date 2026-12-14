@@ -4,11 +4,11 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[下载 v0.5.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.5.0) · [高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.5.0/directed.mp4) · [导演简报](design2video/assets/brief.json) · [MIT](LICENSE)
+[下载 v0.6.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.6.0) · [观看 1080p 短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.6.0/Orris.mp4) · [摄影参数](design2video/assets/orris.json) · [MIT](LICENSE)
 
-![Dial 从整体到滚花与按钮，再回到全景的自动分镜](docs/director.jpg)
+![Orris 便携音箱，日光下的编织外罩、皮革提带与金属控制器](docs/orris.jpg)
 
-*Dial / Directed*　30 秒，6 个镜头，720 帧。给出产品说明和两个重点零件，系统从模型计算构图，检查预览后输出可编辑工程。上图是实际成片抽帧。
+*Orris / Sound Objects 01*　原创便携音箱概念。14 秒，24 fps，五个镜头。冷色暗场开场，依次观察旋钮、编织网罩与皮革提带，最后回到暖光全景。视频由 Blender Cycles 渲染，KeyShot 用于独立静帧校样。
 
 ## 用 Codex 制作第一条短片
 
@@ -37,7 +37,47 @@ if (!(Test-Path "$root/skills/design2video")) {
 
 Codex 负责理解需求、选取镜头和看图修正。命令行负责执行明确的分镜参数。渲染脚本在本地运行，无需另配模型 API。只打开可信模型及其外部依赖。
 
-## v0.5.0 · 自动导演
+## v0.6.0 · 产品摄影与视觉复核
+
+```sh
+python design2video/scripts/d2v.py board design2video/assets/orris.json -o build/orris
+python design2video/scripts/d2v.py render design2video/assets/orris.json -o build/orris
+python design2video/scripts/d2v.py poster design2video/assets/orris.json --shot form --frame 36 -o build/orris
+python design2video/scripts/d2v.py handoff design2video/assets/orris.json -o build/orris
+```
+
+示例几何由 [orris.py](design2video/scripts/orris.py) 生成。要替换为自己的产品，可将 model 改为模型文件路径，按实际比例重设特写观察点。模板中的颜色和表面为设计提案。
+
+| 产物 | 位置 |
+| --- | --- |
+| 1080p 成片与分镜 | `render/film.mp4`、`render/board.jpg` |
+| 镜头诊断 | `render/quality.json` |
+| 封面与无字原图 | `poster/form/cover.png`、`poster/form/clean.png` |
+| 静态几何交接 | `handoff/product.fbx`、`product.obj`、`product.mtl` |
+
+**光线与运镜**　atelier 用低角度暖光和物理遮光板形成斜向阴影，nocturne 用低亮度环境、暖色轮廓和冷色补光。将镜头 ease 设为 cinematic 可使用两端速度和加速度为零的五次插值。顶层 hdri 可引入 Blender 本机自带的环境图或可信的本地 HDR、EXR 文件。
+
+```json
+{
+  "style": "atelier",
+  "hdri": {"path": "builtin:studio", "strength": 0.19, "rotation": 115},
+  "brand": {"series": "SOUND OBJECTS", "edition": "01", "mark": "wave", "accent": "#B65029"}
+}
+```
+
+rotation 使用角度。示例使用本机 Blender 的 Studio 环境，作者为 Greg Zaal / Poly Haven，随 Blender 以 CC0 提供。若发行版不包含该文件，可换成本地环境或移除 hdri。保存的 Blender 场景会打包资源，分发前请检查贴图及环境授权。
+
+**材料提案**　新增 bronze、anodized、ceramic、leather、knit 和 walnut。knit 使用程序生成的交错纱线纹理，Orris 的网罩采用按周长展开的 UV。一般导入模型使用盒式投影。顶层 auto_materials 可选 product 或 furniture，默认 off。脚本按名称、图层和零件角色匹配，将建议及依据写入 model.json 的 finish_proposal。原始模型不变。手写 palette、全局和镜头 materials 依次覆盖建议。更换渲染器版本后请用新目录重渲染。
+
+**品牌版式**　brand 可指定 display 和 sans 字体文件，或 logo 透明 PNG。mark 支持 wave、arch、none。使用 label 的镜头预留左侧标题区，只有 caption 的镜头显示小型图例。compose 可复用原始帧修改版式。海报默认取第一镜中间帧，--frame 从 1 开始。长边为 3840 像素，至少 96 采样。封面包含静态标题，技术引线和字幕只合成到视频。不同系统字体会影响效果，仓库不分发字体。
+
+**视觉质量**　quality.json 在转场混合前按原镜头检查合成帧，记录暗部、亮部、最低灰度对比度与相邻帧亮度跳变。灰度 0–2 超过 15%、253–255 超过 10%、标准差小于 10 或帧间均值差超过 19 会提示复查。暗调摄影和高调背景可能有意触发提示。Codex 看图时另查轮廓、纹理、标识和过渡，命令行不提交图片给外部模型，也不计算审美分数。
+
+**KeyShot**　handoff 使用原始静态姿态，导出应用全局材料后的归一化模型，不能拿来测量原始 CAD 尺寸。安装 KeyShot 与相应 MCP 后，可让 Codex 导入 FBX，另存 BIP，并先渲染方形校样。本机验证了 KeyShot 14 的 FBX 导入和独立渲染。Orris 的 FBX 嵌入网罩颜色贴图。常规程序节点以近似基础色交接，材质粗糙度、凹凸、摄影棚和关键帧不会等效迁移。请保留关联贴图，检查色差。仅运行 handoff 不会启动 KeyShot。
+
+## 自动导演
+
+[30 秒分镜示例](docs/director.jpg) · [导演简报](design2video/assets/brief.json) · [观看成片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.5.0/directed.mp4)
 
 ```sh
 python design2video/scripts/d2v.py direct --brief design2video/assets/brief.json --seconds 30 -o build/film
@@ -276,7 +316,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.5.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 联动、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.6.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 

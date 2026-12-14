@@ -1,6 +1,6 @@
 ---
 name: design2video
-description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, competition storyboards, automatic camera fitting, visual checks and targeted shot repairs in Chinese or English.
+description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, KeyShot handoff, 4K posters, HDRI look development, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, competition storyboards, automatic camera fitting, visual checks and targeted shot repairs in Chinese or English.
 ---
 
 # Design2Video
@@ -47,6 +47,18 @@ Materials maps mesh names or selectors to objects with type oak, linen, aluminum
 
 Put transition on the incoming shot with type dissolve or wipe and integer frames. The first shot has no incoming transition. Plan exact output by subtracting all overlap frames from the summed shot lengths. Keep at least one unshared frame per shot. Boards show raw shots. Check transition frames in the encoded film. Compose can revise transitions without rendering. Re-render affected shots after lens, lighting or material changes.
 
+## Light, finish and brand
+
+For an editorial film or hero image adapt [orris.json](assets/orris.json). Replace orris with the user model, reframe, and remove unrelated example text. Set style atelier for warm directional light and architectural shade, nocturne for a cool dark field and amber rim. For scene-wide environment reflections use hdri with path builtin:studio or a trusted local HDR/EXR, strength and rotation in degrees. Check that HDRI sources may be shared before distributing packed scenes. Cinematic ease uses a quintic ramp for camera and parts.
+
+Use auto_materials product or furniture only for proposed finishes. Inspect finish_proposal in model.json. Name and layer hints outrank semantic roles. Manual palette and materials override suggestions. Available finishes also include knit, bronze, anodized, ceramic, leather and walnut. Watch for weave aliasing, stretched grain and label occlusion at delivery size.
+
+Brand takes series, edition, accent, display and sans font paths, plus a transparent PNG logo or a mark of wave, arch or none. Reserve the left third for a label. Caption alone draws a detail legend. Use a font that supports the script and verify the glyphs. The brand layer can change via compose.
+
+Run python <script> poster project.json --shot ID --frame N -o work for a fresh Cycles render with a 3840-pixel long edge. Choose a frame numbered from one. Return poster/ID/cover.png and clean.png. Cover includes typography but omits technical overlays.
+
+For KeyShot, run python <script> handoff project.json -o work. If KeyShot MCP is available, check status, import handoff/product.fbx to a new BIP in the allowed KeyShot output directory, center and ground it, then render a square proof. Inspect the result for framing, texture and color drift. FBX transfers static geometry and approximate materials, not the Cycles node graphs, studio lights or animation. Keep the BIP with any linked files. If the plugin is unavailable, deliver the FBX and OBJ package and disclose that no KeyShot render was verified.
+
 ## Explain a product
 
 Adapt [annotated.json](assets/annotated.json) for technical graphics. Add overlays to each shot. Use compose with existing clean frame sequences, scene.blend and model.json when only annotations change. Projection uses saved cameras and mesh bounding boxes. Use trusted local files. Screen graphics are in the film, not baked into Blender meshes.
@@ -62,4 +74,4 @@ Run `python <script> board project.json -o work`. View work/board/board.jpg, one
 
 Run `python <script> render project.json -o work` for the full film. Use --cpu on incompatible GPUs. Use compose for text-only revisions and render --shot ID for one changed shot with other shots cached. Re-render all when model contents, textures or renderer change. Use separate output directories for separate projects.
 
-Read work/render/report.json and inspect work/render/board.jpg plus relevant frames. Check duration against the brief. Frame counts and near-black checks cannot certify engineering accuracy or aesthetics. Repair observed issues and verify the result. Return links to film.mp4, board.jpg, the editable project JSON and per-shot scene.blend files. Disclose assumptions, omitted deliverables and remaining review needs.
+Read work/render/report.json and work/render/quality.json. Contrast and brightness flags are diagnostic hints. Use visual inspection to assess the actual output. Compare the silhouette and finish against the reference, inspect full-size detail crops for texture or glyph issues, and compare adjacent frames around suspected exposure jumps. State observed flaws, changes and remaining limits. Inspect work/render/board.jpg plus relevant frames. Check duration against the brief. Frame counts and near-black checks cannot certify engineering accuracy or aesthetics. Repair observed issues and verify the result. Return links to film.mp4, board.jpg, the editable project JSON and per-shot scene.blend files. Disclose assumptions, omitted deliverables and remaining review needs.

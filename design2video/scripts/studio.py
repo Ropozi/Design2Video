@@ -9,7 +9,9 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import atelier
 import cinema
+import finishes
 import framing
 import rhino_bridge
 import semantics
@@ -131,6 +133,10 @@ def import_model():
     source = {}
     if path == "demo":
         demo()
+    elif path == "orris":
+        import orris
+
+        orris.build(material)
     elif Path(path).suffix.lower() == ".3dm":
         source = rhino_bridge.import_scene(out, bpy, scene, material)
     elif Path(path).suffix.lower() == ".obj":
@@ -173,6 +179,8 @@ def import_model():
         bounds[obj.name] = box
         part["bounds"] = box
     groups = semantics.inventory(parts, job.get("roles", {}))
+    inferred = finishes.assign(parts, job.get("auto_materials", "off"))
+    cinema.apply_finishes(scene, inferred, groups, bounds, semantics.resolve, material)
     for selector, hexcode in job.get("palette", {}).items():
         rgb = bytes.fromhex(hexcode[1:])
         color = [
@@ -243,9 +251,13 @@ def studio():
 
 
 height, objects, groups, bounds = import_model()
+if job["mode"] == "handoff":
+    atelier.handoff(out)
+    sys.exit(0)
 if job["mode"] == "inspect":
     sys.exit(0)
 cam, rig = studio()
+atelier.environment(scene, job.get("hdri"))
 aspect = scene.render.resolution_x / scene.render.resolution_y
 for shot in job["shots"]:
     originals = {}
@@ -280,7 +292,9 @@ for shot in job["shots"]:
         offsets[obj] = (obj.location.copy(), local)
     for frame in range(1, scene.frame_end + 1):
         t = (frame - 1) / max(1, scene.frame_end - 1)
-        if shot.get("ease") != "linear":
+        if shot.get("ease") == "cinematic":
+            t = t * t * t * (t * (6 * t - 15) + 10)
+        elif shot.get("ease") != "linear":
             t = t * t * (3 - 2 * t)
 
         def at(key, default, shot=shot, t=t):
@@ -308,7 +322,11 @@ for shot in job["shots"]:
     scene.frame_set(1)
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=str(folder / "scene.blend"), compress=True)
-    if job["mode"] == "board":
+    if job["mode"] == "poster":
+        scene.frame_set(job["frame"])
+        scene.render.filepath = str(folder / "clean.png")
+        bpy.ops.render.render(write_still=True)
+    elif job["mode"] == "board":
         checks = []
         for frame in sorted({1, (scene.frame_end + 1) // 2, scene.frame_end}):
             scene.frame_set(frame)

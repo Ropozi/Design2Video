@@ -17,8 +17,9 @@ if (Path(__file__).parent / "_deps").is_dir():
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 if __package__:
-    from . import graphics
+    from . import editorial, graphics
 else:
+    import editorial
     import graphics
 
 HERE = Path(__file__).resolve().parent
@@ -57,7 +58,15 @@ def vector(value, n):
 def validate_look(config):
     check(
         config.get("style", "classic")
-        in ("classic", "tech", "industrial", "nordic", "competition"),
+        in (
+            "classic",
+            "tech",
+            "industrial",
+            "nordic",
+            "competition",
+            "atelier",
+            "nocturne",
+        ),
         "Unknown style",
     )
     rules = config.get("materials", {})
@@ -65,7 +74,19 @@ def validate_look(config):
     for name, spec in rules.items():
         check(
             isinstance(spec, dict)
-            and spec.get("type") in ("oak", "linen", "aluminum", "matte"),
+            and spec.get("type")
+            in (
+                "oak",
+                "linen",
+                "aluminum",
+                "matte",
+                "bronze",
+                "ceramic",
+                "anodized",
+                "leather",
+                "knit",
+                "walnut",
+            ),
             f"{name}: invalid material type",
         )
         check(
@@ -131,7 +152,7 @@ def load(path, *, planning=False):
         data["shots"] = [{"id": "inspect", "seconds": 2}]
     model = data.get("model")
     check(isinstance(model, str), "Set model to demo or a model file")
-    if model != "demo":
+    if model not in ("demo", "orris"):
         src = (path.parent / model).resolve()
         check(
             src.is_file() and src.suffix.lower() in {".obj", ".glb", ".gltf", ".3dm"},
@@ -143,6 +164,39 @@ def load(path, *, planning=False):
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
         data["model_sha256"] = digest.hexdigest()
+    if "brand" in data:
+        editorial.validate(data["brand"], path.parent)
+    check(
+        data.get("auto_materials", "off") in ("off", "product", "furniture"),
+        "Invalid material profile",
+    )
+    if "hdri" in data:
+        env = data["hdri"]
+        check(
+            isinstance(env, dict) and isinstance(env.get("path"), str), "Set hdri.path"
+        )
+        strength, rotation = env.get("strength", 0.25), env.get("rotation", 0)
+        check(
+            vector([strength, rotation], 2) and 0 <= strength <= 20,
+            "Invalid environment settings",
+        )
+        if env["path"].startswith("builtin:"):
+            check(
+                re.fullmatch("builtin:[a-zA-Z0-9_-]+", env["path"]),
+                "Invalid built-in HDRI",
+            )
+        else:
+            image = (path.parent / env["path"]).resolve()
+            check(
+                image.suffix.lower() in (".hdr", ".exr") and image.is_file(),
+                "Missing HDR/EXR environment",
+            )
+            env["path"] = str(image)
+            with image.open("rb") as stream:
+                digest = hashlib.sha256()
+                for block in iter(lambda: stream.read(1048576), b""):
+                    digest.update(block)
+                env["sha256"] = digest.hexdigest()
     size = data.setdefault("size", [1280, 720])
     check(
         vector(size, 2)
@@ -241,7 +295,7 @@ def load(path, *, planning=False):
                 f"{name}: fstop needs perspective lens and range 0.1–64",
             )
         check(
-            shot.get("ease", "smooth") in ("smooth", "linear"),
+            shot.get("ease", "smooth") in ("smooth", "linear", "cinematic"),
             f"{name}: invalid easing",
         )
         check(
@@ -270,6 +324,12 @@ def save(path, data):
 def geometry(job, shot):
     return {
         **(
+            {"auto_materials": job["auto_materials"]}
+            if job.get("auto_materials")
+            else {}
+        ),
+        **({"hdri": job["hdri"]} if job.get("hdri") else {}),
+        **(
             {"style": shot.get("style", job.get("style"))}
             if "style" in shot or "style" in job
             else {}
@@ -291,7 +351,11 @@ def geometry(job, shot):
             else {}
         ),
         **{k: job[k] for k in ("model", "fps", "size", "samples")},
-        **({"model_sha256": job["model_sha256"]} if job["model"] != "demo" else {}),
+        **(
+            {"model_sha256": job["model_sha256"]}
+            if job["model"] not in ("demo", "orris")
+            else {}
+        ),
         "shot": {
             k: v
             for k, v in shot.items()
@@ -370,6 +434,8 @@ def font_family(job):
 
 
 def typography(job, shot, index):
+    if job.get("brand"):
+        return editorial.lockup(job, shot, index)
     w, h = job["size"]
     layer = Image.new("RGBA", (w, h))
     if shot.get("clean") or not shot.get("label"):
@@ -425,6 +491,7 @@ def compose(job):
     total = 0
     pipe = None
     family = font_family(job)
+    review = editorial.Review()
     tracking = graphics.prepare(job, out, frames, tool)
     if not board:
         for shot in job["shots"]:
@@ -473,8 +540,12 @@ def compose(job):
             im = src.convert("RGB")
         if ImageStat.Stat(im.resize((32, 18)).convert("L")).mean[0] < 5:
             warnings.append(f"Near black: {shot['id']} frame {i}")
-        im.paste(layer, mask=layer.getchannel("A"))
+        if job.get("brand") and not board:
+            editorial.animate(im, layer, shot, i, job["fps"])
+        else:
+            im.paste(layer, mask=layer.getchannel("A"))
         graphics.draw_graphics(im, shot, i, job, tracking, family, warnings)
+        review.sample(shot, i, im)
         return im
 
     try:
@@ -554,6 +625,7 @@ def compose(job):
         captions = graphics.subtitles(job)
         if captions or (out / "subtitles.srt").is_file():
             (out / "subtitles.srt").write_text(captions, encoding="utf8")
+    save(out / "quality.json", review.result())
     save(out / "report.json", report)
     print(out, report)
 
@@ -568,10 +640,22 @@ def main():
     p = argparse.ArgumentParser(
         description=__doc__, epilog="For automated planning, run d2v.py direct --help."
     )
-    p.add_argument("mode", choices=["doctor", "inspect", "board", "render", "compose"])
+    p.add_argument(
+        "mode",
+        choices=[
+            "doctor",
+            "inspect",
+            "board",
+            "render",
+            "compose",
+            "handoff",
+            "poster",
+        ],
+    )
     p.add_argument("project", nargs="?", type=Path, default=DEMO)
     p.add_argument("-o", "--out", type=Path, default=Path("build"))
     p.add_argument("--shot", help="Re-render one shot, reusing completed shots")
+    p.add_argument("--frame", type=int, help="Poster frame, numbered from one")
     p.add_argument("--cpu", action="store_true")
     args = p.parse_args()
     if args.mode == "doctor":
@@ -584,18 +668,45 @@ def main():
         except importlib.metadata.PackageNotFoundError:
             print("rhino3dm missing (needed for .3dm)")
         return
-    check(not args.shot or args.mode == "render", "--shot requires render")
+    check(
+        not args.shot or args.mode in ("render", "poster"),
+        "--shot requires render or poster",
+    )
+    check(args.frame is None or args.mode == "poster", "--frame requires poster")
     job = load(args.project)
     out = args.out.resolve() / ("render" if args.mode == "compose" else args.mode)
     out.mkdir(parents=True, exist_ok=True)
     job.update(out=str(out), mode=args.mode, device="CPU" if args.cpu else "AUTO")
+    if args.mode == "poster":
+        args.shot = args.shot or job["shots"][0]["id"]
+        shot = next((s for s in job["shots"] if s["id"] == args.shot), None)
+        check(shot is not None, "Unknown poster shot")
+        job["frame"] = (
+            args.frame if args.frame is not None else (shot["frames"] + 1) // 2
+        )
+        check(1 <= job["frame"] <= shot["frames"], "Poster frame outside shot")
+        scale = 3840 / max(job["size"])
+        job["size"] = [2 * round(x * scale / 2) for x in job["size"]]
+        job["samples"] = max(96, job["samples"])
     if args.mode == "board":
         ratio = min(1, 640 / max(job["size"]))
         job["size"] = [2 * round(x * ratio / 2) for x in job["size"]]
         job["samples"] = min(4, job["samples"])
     if args.mode != "compose":
         render(job, args.shot)
-    if args.mode == "inspect":
+    if args.mode == "poster":
+        folder = out / args.shot
+        overlay = typography(job, shot, job["shots"].index(shot) + 1)
+        with Image.open(folder / "clean.png") as image:
+            check(image.size == tuple(job["size"]), "Unexpected poster size")
+            image.paste(overlay, mask=overlay.getchannel("A"))
+            image.save(folder / "cover.png")
+        print(folder / "cover.png")
+    elif args.mode == "handoff":
+        check((out / "product.obj").is_file(), "Missing OBJ")
+        check((out / "product.fbx").is_file(), "Missing FBX")
+        print(out / "product.fbx", out / "product.obj")
+    elif args.mode == "inspect":
         print((out / "model.json").read_text(encoding="utf8"))
     else:
         compose(job)

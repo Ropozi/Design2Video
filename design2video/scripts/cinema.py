@@ -2,11 +2,24 @@
 
 import math
 
+import atelier
 import bpy
 from mathutils import Vector
 
 # Environment, cyclorama, key/fill/rim power and key tint.
 LOOKS = {
+    "atelier": (
+        (0.22, 0.2, 0.165),
+        (0.42, 0.32, 0.24),
+        (640, 370, 55),
+        (1, 0.88, 0.73),
+    ),
+    "nocturne": (
+        (0.016, 0.021, 0.027),
+        (0.008, 0.011, 0.015),
+        (115, 890, 84),
+        (0.7, 0.83, 1),
+    ),
     "classic": ((0.34, 0.36, 0.40), (0.53, 0.55, 0.565), (870, 960, 220), (1, 1, 1)),
     "nordic": (
         (0.41, 0.38, 0.34),
@@ -34,6 +47,12 @@ LOOKS = {
     ),
 }
 FINISHES = {
+    "bronze": ("#B68C58", 0.93, 0.29),
+    "ceramic": ("#E8E0CB", 0, 0.26),
+    "anodized": ("#354348", 0.83, 0.35),
+    "leather": ("#9E4B2C", 0, 0.48),
+    "knit": ("#A89379", 0, 0.73),
+    "walnut": ("#71472D", 0, 0.41),
     "oak": ("#CF9E69", 0, 0.41),
     "linen": ("#91A399", 0, 0.83),
     "aluminum": ("#C4CBD1", 0.94, 0.27),
@@ -53,6 +72,12 @@ def finish(spec, make):
     base, metal, rough = FINISHES[kind]
     color = linear(spec.get("color", base))
     mat = make("D2V / " + kind, color, metal, spec.get("roughness", rough))
+    if kind == "knit":
+        return atelier.textile(mat, spec, linear)
+    return refine(spec, kind, color, mat)
+
+
+def refine(spec, kind, color, mat):
     tree = mat.node_tree
     bsdf = tree.nodes.get("Principled BSDF")
     link = tree.links.new
@@ -65,12 +90,29 @@ def finish(spec, make):
     coord = node("TexCoord", -1320, 230)
     scale = node("VectorMath", -1080, 230)
     scale.operation = "MULTIPLY"
+    surface = kind
+    if kind in ("bronze", "anodized"):
+        kind = "aluminum"
+    if kind == "walnut":
+        kind = "oak"
+    if kind == "ceramic":
+        bsdf.inputs["Coat Weight"].default_value = 0.35
+        bsdf.inputs["Coat Roughness"].default_value = 0.17
+        kind = "matte"
+    if kind == "leather":
+        bsdf.inputs["Sheen Weight"].default_value = 0.11
+        bsdf.inputs["Coat Weight"].default_value = 0.09
+        kind = "matte"
     axes = {
         "oak": (1.8, 22, 9),
         "linen": (1, 1, 1),
         "aluminum": (2, 190, 125),
         "matte": (88, 88, 88),
     }
+    if surface == "leather":
+        axes["matte"] = (34, 11, 34)
+    if surface == "anodized":
+        axes["aluminum"] = (120, 120, 120)
     scale.inputs[1].default_value = tuple(a * spec.get("scale", 1) for a in axes[kind])
     link(coord.outputs["Generated"], scale.inputs[0])
     if kind == "linen":
@@ -97,6 +139,7 @@ def finish(spec, make):
             bsdf.inputs["Anisotropic"].default_value = 0.5
     ramp = node("ValToRGB", -380, 320)
     contrast = {"oak": 0.42, "linen": 0.24, "aluminum": 0.14, "matte": 0.055}[kind]
+    contrast = {"leather": 0.34, "walnut": 0.6, "anodized": 0.06}.get(surface, contrast)
     for i, stop in enumerate(ramp.color_ramp.elements):
         stop.position = (0.28, 0.72)[i] if kind != "linen" else float(i)
         stop.color = (*[min(1, c * (1 + contrast * (i * 2 - 1))) for c in color], 1)
@@ -110,14 +153,27 @@ def finish(spec, make):
         "matte": 0.08,
     }[kind]
     bump.inputs["Distance"].default_value = 0.0016 if kind == "linen" else 0.00065
+    if surface == "leather":
+        bump.inputs["Strength"].default_value = 0.36
+        bump.inputs["Distance"].default_value = 0.004
+    variation = node("MapRange", -380, -360)
+    roughness = bsdf.inputs["Roughness"].default_value
+    variation.inputs["To Min"].default_value = max(0.02, roughness - 0.06)
+    variation.inputs["To Max"].default_value = min(0.98, roughness + 0.08)
+    link(signal, variation.inputs["Value"])
+    link(variation.outputs["Result"], bsdf.inputs["Roughness"])
     link(signal, bump.inputs["Height"])
     link(bump.outputs[0], bsdf.inputs["Normal"])
     return mat
 
 
 def apply_finishes(scene, rules, groups, bounds, resolve, make):
+    shared = {}
     for selector, spec in rules.items():
-        mat = finish(spec, make)
+        key = tuple(sorted(spec.items()))
+        if key not in shared:
+            shared[key] = finish(spec, make)
+        mat = shared[key]
         for name in resolve(selector, groups, bounds):
             obj = scene.objects[name]
             if obj.data.users > 1:
@@ -128,7 +184,7 @@ def apply_finishes(scene, rules, groups, bounds, resolve, make):
 
 def rig(scene, make):
     scene.world = bpy.data.worlds.new("Softbox")
-    bpy.ops.mesh.primitive_plane_add(size=300, location=(0, 0, -0.005))
+    bpy.ops.mesh.primitive_plane_add(size=1200, location=(0, 0, -0.005))
     floor = bpy.context.object
     lights = []
     for name, pos, size in [
@@ -150,11 +206,39 @@ def rig(scene, make):
         key: make("Stage / " + key, look[1], 0, 0.39 if key == "tech" else 0.72)
         for key, look in LOOKS.items()
     }
-    return floor, lights, floors
+    for name, brightness in (("atelier", 0.34), ("nocturne", 0.025)):
+        bsdf = floors[name].node_tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Emission Color"].default_value = (*LOOKS[name][1], 1)
+        bsdf.inputs["Emission Strength"].default_value = brightness
+    bpy.ops.object.light_add(type="SUN", location=(-6, -4, 7))
+    sunlight = bpy.context.object
+    sunlight.name = "D2V / Late sun"
+    sunlight.rotation_euler = Vector((6, 4, -7)).to_track_quat("-Z", "Y").to_euler()
+    sunlight.data.angle = 0.13
+    sunlight.data.color = (1, 0.79, 0.57)
+    shutters = []
+    for offset, width in ((-5.75, 6), (3.35, 0.31), (6.6, 4.6)):
+        angle = math.radians(-28)
+        bpy.ops.mesh.primitive_cube_add(
+            size=1,
+            location=(-6 + offset * math.cos(angle), -4 + offset * math.sin(angle), 7),
+        )
+        blade = bpy.context.object
+        blade.name = "D2V / Flag"
+        blade.rotation_euler.z = angle
+        blade.scale = (width, 35, 0.02)
+        blade.visible_camera = False
+        blade.visible_glossy = False
+        blade.visible_diffuse = False
+        shutters.append(blade)
+    return floor, lights, floors, sunlight, shutters
 
 
 def light(scene, rig_data, style, sweep):
-    floor, lights, floors = rig_data
+    floor, lights, floors, sunlight, shutters = rig_data
+    sunlight.data.energy = 5.2 if style == "atelier" else 0
+    for blade in shutters:
+        blade.hide_render = style != "atelier"
     world, _, power, tint = LOOKS[style]
     scene.world.color = world
     floor.data.materials.clear()
@@ -168,6 +252,17 @@ def light(scene, rig_data, style, sweep):
     lights[1].data.size_y = 1 if style == "tech" else 4
     strip = lights[-1]
     strip.animation_data_clear()
+    lights[0].location = (-5, -3, 5) if style == "atelier" else (-4, -4, 8)
+    lights[0].rotation_euler = (
+        (Vector((0, 0, 0.6)) - lights[0].location).to_track_quat("-Z", "Y").to_euler()
+    )
+    lights[0].data.size = {"atelier": 2.3, "nocturne": 4}.get(
+        style, lights[0].data.size
+    )
+    if style == "nocturne":
+        lights[1].data.color = (1, 0.69, 0.41)
+        lights[1].data.shape = "RECTANGLE"
+        lights[1].data.size_y = 0.5
     strip.data.energy = sweep
     return strip
 
@@ -192,7 +287,7 @@ def camera(cam, shot, aspect, at, frame):
     data.sensor_width = 36
     data.lens = at("lens", 60)
     distance = span * data.lens / 36 if data.type == "PERSP" else 24
-    data.clip_end = max(500, distance * 2)
+    data.clip_end = max(1600, distance * 2)
     data.dof.use_dof = "fstop" in shot
     if data.dof.use_dof:
         data.dof.aperture_fstop = shot["fstop"]
