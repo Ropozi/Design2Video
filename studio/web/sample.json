@@ -1,0 +1,185 @@
+{
+  "model": "orris",
+  "size": [
+    1920,
+    1080
+  ],
+  "samples": 28,
+  "fps": 24,
+  "style": "atelier",
+  "shots": [
+    {
+      "id": "form",
+      "seconds": 4,
+      "yaw": [
+        36,
+        14
+      ],
+      "pitch": [
+        21,
+        16
+      ],
+      "lens": [
+        72,
+        85
+      ],
+      "width": [
+        4.62,
+        4.9
+      ],
+      "shift": 0.145,
+      "label": "Orris",
+      "caption": "PORTABLE AUDIO",
+      "ease": "cinematic",
+      "name": "造型全景"
+    },
+    {
+      "id": "dial",
+      "seconds": 2.5,
+      "yaw": [
+        50,
+        23
+      ],
+      "pitch": [
+        24,
+        38
+      ],
+      "target": [
+        0.88,
+        -0.08,
+        2.09
+      ],
+      "lens": [
+        92,
+        100
+      ],
+      "width": [
+        1.18,
+        1.32
+      ],
+      "slide": [
+        0.14,
+        -0.1
+      ],
+      "fstop": 1.2,
+      "rack": [
+        -0.26,
+        0
+      ],
+      "sweep": 170,
+      "ease": "cinematic",
+      "caption": "TURNED METAL",
+      "name": "旋钮特写"
+    },
+    {
+      "id": "thread",
+      "seconds": 2.5,
+      "yaw": [
+        -46,
+        -13
+      ],
+      "pitch": [
+        13,
+        9
+      ],
+      "target": [
+        -0.1,
+        -0.755,
+        1.04
+      ],
+      "width": [
+        1.1,
+        0.85
+      ],
+      "lens": [
+        85,
+        85
+      ],
+      "fstop": 0.75,
+      "slide": [
+        -0.39,
+        0.15
+      ],
+      "rack": [
+        -0.15,
+        0
+      ],
+      "ease": "cinematic",
+      "caption": "BASKET WEAVE",
+      "name": "编织网罩"
+    },
+    {
+      "id": "strap",
+      "seconds": 2.5,
+      "yaw": [
+        68,
+        92
+      ],
+      "pitch": [
+        29,
+        17
+      ],
+      "target": [
+        1.9,
+        0.12,
+        1.69
+      ],
+      "slide": [
+        -0.12,
+        0.12
+      ],
+      "lens": [
+        85,
+        95
+      ],
+      "width": [
+        1.65,
+        1.15
+      ],
+      "fstop": 1.4,
+      "sweep": 180,
+      "ease": "cinematic",
+      "caption": "SADDLE STITCH",
+      "name": "皮革提带"
+    },
+    {
+      "id": "light",
+      "style": "nocturne",
+      "seconds": 2.5,
+      "yaw": [
+        -39,
+        -12
+      ],
+      "pitch": [
+        12,
+        17
+      ],
+      "lens": [
+        82,
+        76
+      ],
+      "width": [
+        4.96,
+        4.37
+      ],
+      "shift": 0.135,
+      "sweep": 550,
+      "label": "Orris",
+      "caption": "PORTABLE AUDIO",
+      "ink": "light",
+      "ease": "cinematic",
+      "name": "暗场收尾"
+    }
+  ],
+  "hdri": {
+    "path": "builtin:studio",
+    "strength": 0.19,
+    "rotation": 115
+  },
+  "brand": {
+    "accent": "#B65029",
+    "series": "SOUND OBJECTS",
+    "edition": "01"
+  },
+  "name": "Orris 便携音箱"
+}

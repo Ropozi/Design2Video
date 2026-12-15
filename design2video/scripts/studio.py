@@ -253,6 +253,30 @@ def studio():
 
 
 height, objects, groups, bounds = import_model()
+if job.get("web_preview") and job["mode"] == "inspect":
+    # A disposable export scene. Bake object names into extras because GLTFLoader
+    # can sanitize names. Preserve the normalized hierarchy and the original file.
+    for obj in objects.values():
+        if obj.type == "MESH":
+            obj["studioPart"] = obj.name
+    for mat in bpy.data.materials:
+        if not mat.node_tree:
+            continue
+        shader = mat.node_tree.nodes.get("Principled BSDF")
+        if shader:
+            for name in ("Base Color", "Normal", "Roughness"):
+                socket = shader.inputs[name]
+                for link in list(socket.links):
+                    if link.from_node.type != "TEX_IMAGE":
+                        mat.node_tree.links.remove(link)
+    bpy.ops.export_scene.gltf(
+        filepath=str(out / "preview.glb"),
+        export_format="GLB",
+        export_extras=True,
+        export_apply=True,
+        export_animations=False,
+        export_yup=True,
+    )
 if job["mode"] == "handoff":
     atelier.handoff(out)
     sys.exit(0)

@@ -7,6 +7,10 @@ description: Direct industrial product films in Blender and FFmpeg from Rhino 3D
 
 Work in the user's project directory. Resolve `scripts/d2v.py` relative to this file. Run it with Python 3.10+ and Pillow 11+. Use `doctor` to locate Blender, FFmpeg and FFprobe. Set BLENDER, FFMPEG or FFPROBE to executable paths when needed.
 
+## Visual Studio editor
+
+For interactive editing, the companion Design2Video Studio Windows app or the repository's studio/server.py opens a local browser workbench. The skill-only ZIP contains the CLI, not the companion interface. Use the web editor for basic single-product projects, camera endpoints, shot timing, named-part materials, lighting, preview boards, cover images and MP4 exports. It uses a simplified WebGL scene for interaction and Blender for output. The Studio JSON stores a local model key. To continue editing in the CLI, resolve the original model in the Studio data folder or ask for it, work on a copy, and change model to the actual path. Do not load advanced CLI templates into the Studio importer.
+
 ## Direct
 
 Identify the audience, product promise, visible evidence, delivery format and duration. Distinguish design intent from tested performance. Translate the brief into a short shot list with a visual purpose, framing, movement and duration for each cut. Favor a single legible action per shot. For example, reveal the silhouette, isolate the interaction detail, then show how related parts fit. Preserve requested timing and copy.

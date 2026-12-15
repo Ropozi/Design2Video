@@ -4,11 +4,27 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[下载 v0.8.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.8.0) · [观看竞赛短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.8.0/Dial-Competition.mp4) · [设计简报](design2video/assets/competition-brief.json) · [逐镜工程](design2video/assets/competition.json) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.9.0/Design2Video-Studio-Windows-x64.zip) · [v0.9.0 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.9.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
-![Dial 的动态剖切镜头，橙色切面标出壳体，内部显示电路板、连接轴和编码器](docs/competition.jpg)
+![Design2Video Studio 主界面，左侧分镜，中间成片和三维视图，右侧相机参数，下方镜头时间轴](docs/studio.png)
 
-*Dial / Competition*　24 秒，8 个镜头。用同机位配色对照解释主键层级，随后展示装配、剖切、尺寸参考和三款外壳。示例产品为原创概念模型。画面中的壳体凹腔和连接轴是为剖切添加的示意结构。
+## v0.9.0 · 可视化工作台
+
+**Windows 用户**可下载并完整解压便携包，双击 Design2Video Studio.exe。工作台在本机浏览器中运行，静态资源、Python 和模型读取依赖随包提供。界面为中文。需要支持 WebGL 2 的桌面浏览器。三维预处理和正式渲染需要本机 Blender 5.1，MP4 导出还需要带 libx264 的 FFmpeg 和 FFprobe。
+
+**从源码启动**时，在仓库根目录运行以下命令。无需安装 Node.js。
+
+```sh
+python -m pip install -r requirements.txt
+python studio/server.py
+```
+
+1. 通过内置 Orris 示例熟悉操作，或导入自包含 GLB、独立 OBJ 或包含渲染网格的 3DM。
+2. 点击「自动分镜」，选择时长和优先展示的零件。拖动镜头调整顺序，编辑起止机位、视野、光照、材质和文字。
+3. 在「实时 3D」里环绕、缩放、点选零件并采用当前视角。实时材质与灯光为近似预览。用 Blender 预览分镜来核对最终渲染效果。
+4. 从「渲染队列」查看进度和保存成片。项目名菜单提供自动保存以外的项目管理、JSON 导入导出和退出工作台功能。
+
+默认服务绑定 127.0.0.1:8739。仅导入可信模型。Studio 目前编辑单个产品的多镜头工程。空间、剖切、竞赛等高级模板继续使用下方命令行和 Codex Skill 工作流。Studio 工程 JSON 用本机标识引用模型，不包含源文件。
 
 ## 用 Codex 制作第一条短片
 
@@ -37,7 +53,11 @@ if (!(Test-Path "$root/skills/design2video")) {
 
 Codex 负责理解需求、选取镜头和看图修正。命令行负责执行明确的分镜参数。渲染脚本在本地运行，无需另配模型 API。只打开可信模型及其外部依赖。
 
-## v0.8.0 · 工业设计竞赛视觉导演
+## 工业设计竞赛视觉导演
+
+[观看竞赛短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.8.0/Dial-Competition.mp4) · [设计简报](design2video/assets/competition-brief.json) · [逐镜工程](design2video/assets/competition.json) · [剖切示例](docs/competition.jpg)
+
+Dial 竞赛样片为 24 秒、8 个镜头的原创概念演示，包含为剖切添加的示意凹腔和连接轴。
 
 先生成可编辑的镜头清单和首、中、尾帧预览，再按需要修改 project.json。以下命令可直接运行内置 Dial 示例。第二条使用同一输出目录，继续生成无声 MP4。
 
@@ -408,7 +428,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.8.0 支持静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.9.0 支持静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 

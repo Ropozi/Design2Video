@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="studio" content="STUDIO_TOKEN" />
+    <title>Design2Video Studio</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/studio.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wordmark">
+        <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <path
+            d="M4 3h12L32 12v12L16 33H4V3Z"
+            stroke="currentColor"
+            stroke-width="3.3"
+            stroke-linejoin="round"
+          />
+          <path d="M12 10.5 25 18 12 25.5Z" fill="currentColor" /></svg
+        ><b>Design2Video</b><span>Studio</span>
+      </div>
+      <div class="file">
+        <button id="project" title="项目菜单">
+          <i data-i="Folder"></i><b id="name"></b><i data-i="ChevronDown"></i>
+        </button>
+        <small id="saved"></small>
+      </div>
+      <div class="actions">
+        <button id="undo" title="撤销 · Ctrl Z"><i data-i="Undo2"></i></button
+        ><button id="redo" title="重做 · Ctrl Y"><i data-i="Redo2"></i></button
+        ><span class="line"></span>
+        <button id="queue">
+          <i data-i="ListVideo"></i><span>渲染队列</span
+          ><em id="count" hidden></em>
+        </button>
+        <button class="primary" id="export">
+          <i data-i="ArrowUpRight"></i>导出视频
+        </button>
+      </div>
+    </header>
+    <main>
+      <aside id="library">
+        <div class="tabs" id="leftTabs">
+          <button data-lib="shots" class="active">
+            <i data-i="Clapperboard"></i>分镜</button
+          ><button data-lib="models"><i data-i="Box"></i>模型</button>
+        </div>
+        <div id="libBody"></div>
+        <div class="import">
+          <button class="border" id="direct">
+            <i data-i="WandSparkles"></i>自动分镜</button
+          ><button class="border" id="import">
+            <i data-i="Upload"></i>导入模型
+          </button>
+        </div>
+      </aside>
+      <section id="center">
+        <div class="viewbar">
+          <div class="seg" id="modes">
+            <button data-mode="video" class="active">
+              <i data-i="Film"></i>成片预览</button
+            ><button data-mode="mesh"><i data-i="Box"></i>实时 3D</button>
+          </div>
+          <span class="grow"></span><small id="format"></small
+          ><button id="fullscreen" title="全屏预览 · F">
+            <i data-i="Maximize"></i>
+          </button>
+        </div>
+        <div id="stage">
+          <div id="screen">
+            <video
+              id="movie"
+              muted
+              playsinline
+              poster="/cover.jpg"
+              preload="auto"
+            ></video>
+            <canvas id="canvas" hidden></canvas>
+            <div id="busy" hidden></div>
+            <div id="viewTools" hidden>
+              <button id="fit" title="回到当前运镜">
+                <i data-i="Scan"></i></button
+              ><button id="apply" title="将当前视角写入关键帧">
+                <i data-i="Camera"></i>采用视角
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="transport">
+          <div class="clock">
+            <span id="now"></span> <span>/</span> <span id="total"></span>
+          </div>
+          <div class="playgroup">
+            <button id="prev" title="上一镜"><i data-i="SkipBack"></i></button
+            ><button id="play" title="播放 / 暂停 · 空格"></button
+            ><button id="next" title="下一镜">
+              <i data-i="SkipForward"></i>
+            </button>
+          </div>
+          <div class="tools">
+            <button id="loop" title="循环"><i data-i="Repeat"></i></button
+            ><button id="snapshot" title="渲染当前帧 4K 封面">
+              <i data-i="Camera"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+      <aside id="inspector">
+        <div class="paneltitle">
+          <b>镜头属性</b><small id="shotNumber"></small
+          ><span class="grow"></span
+          ><button id="reset" title="还原本镜头参数">
+            <i data-i="RotateCcw"></i>
+          </button>
+        </div>
+        <div id="insBody"></div>
+      </aside>
+    </main>
+    <section class="timeline">
+      <div class="timebar">
+        <b><i data-i="Layers"></i>时间轴</b><span class="line"></span>
+        <button id="copy" title="复制当前镜头"><i data-i="Copy"></i></button
+        ><button id="remove" title="删除当前镜头">
+          <i data-i="Trash2"></i>
+        </button>
+        <span class="grow"></span><small id="fps"></small
+        ><button id="zoomOut" title="缩小"><i data-i="ZoomOut"></i></button
+        ><input
+          type="range"
+          id="zoom"
+          min="1"
+          max="4"
+          step=".25"
+          value="1"
+          aria-label="时间轴缩放"
+        /><button id="zoomIn" title="放大"><i data-i="ZoomIn"></i></button
+        ><button id="resetZoom" title="适应窗口"><i data-i="Scan"></i></button>
+      </div>
+      <div class="trackarea">
+        <div id="trackLabel"><b>V1</b><i data-i="Film"></i></div>
+        <div id="scroll">
+          <div id="rail">
+            <div id="ruler"></div>
+            <div id="clips"></div>
+            <div id="cursor"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <footer>
+      <div id="engine"></div>
+      <span class="grow"></span><small id="footerNote">本地工作台</small
+      ><button id="help" title="快捷键与帮助">
+        <i data-i="Keyboard"></i>快捷键</button
+      ><small>v0.9.0</small>
+    </footer>
+    <input type="file" id="file" hidden accept=".glb,.obj,.3dm" /><input
+      type="file"
+      id="projectFile"
+      hidden
+      accept=".json"
+    />
+    <div id="toast" role="status" hidden></div>
+    <dialog id="modal">
+      <div class="dlgTop">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" title="关闭"><i data-i="X"></i></button>
+      </div>
+      <div id="dialogBody"></div>
+    </dialog>
+  </body>
+</html>
