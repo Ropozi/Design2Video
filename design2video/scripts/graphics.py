@@ -176,6 +176,15 @@ def prepare(job, root, frames, tool):
         names = sorted(
             {p["target"] for entry in shot.get("overlays", []) for p in points(entry)}
         )
+        measure = shot.get("jury", {}).get("measure")
+        if (
+            measure
+            and measure.get("relative_to")
+            and measure["relative_to"] not in names
+        ):
+            names.append(measure["relative_to"])
+        if measure and measure["target"] not in names:
+            names.append(measure["target"])
         if not names:
             continue
         folder = root / shot["id"]
@@ -188,7 +197,7 @@ def prepare(job, root, frames, tool):
             "frames": list(frames(shot, board)),
             "groups": groups,
             "modified": scene.stat().st_mtime_ns,
-            "version": 1,
+            "version": 2,
         }
         cache = folder / "projection.json"
         if cache.exists():

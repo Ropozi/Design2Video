@@ -17,10 +17,11 @@ if (Path(__file__).parent / "_deps").is_dir():
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 if __package__:
-    from . import editorial, graphics, spatial
+    from . import editorial, graphics, pitch, spatial
 else:
     import editorial
     import graphics
+    import pitch
     import spatial
 
 HERE = Path(__file__).resolve().parent
@@ -260,6 +261,7 @@ def load(path, *, planning=False):
         check(2 <= shot["frames"] <= 1048574, f"{name}: need at least 2 frames")
         validate_look(shot)
         graphics.validate(shot)
+        pitch.validate(data, shot, path.parent, validate_look)
         for key in (
             "pitch",
             "yaw",
@@ -365,6 +367,7 @@ def geometry(job, shot):
             if k
             not in (
                 "framing",
+                "jury",
                 "chapter",
                 "auto_detail",
                 "label",
@@ -552,6 +555,8 @@ def compose(job):
             im = src.convert("RGB")
         if ImageStat.Stat(im.resize((32, 18)).convert("L")).mean[0] < 5:
             warnings.append(f"Near black: {shot['id']} frame {i}")
+        if shot.get("jury"):
+            pitch.draw(im, job, shot, i, tracking, family, warnings)
         if (job.get("brand") or shot.get("chapter")) and not board:
             editorial.animate(im, layer, shot, i, job["fps"])
         else:
@@ -639,12 +644,16 @@ def compose(job):
             (out / "subtitles.srt").write_text(captions, encoding="utf8")
     if job.get("space") or any(s.get("spin") for s in job["shots"]):
         save(out / "story.json", spatial.narrative(job))
+    if any(s.get("jury") for s in job["shots"]):
+        pitch.report(job, out, tracking)
     save(out / "quality.json", review.result())
     save(out / "report.json", report)
     print(out, report)
 
 
 def main():
+    if sys.argv[1:2] == ["compete"]:
+        return pitch.run(sys.modules[__name__], sys.argv[2:])
     if sys.argv[1:2] == ["direct"]:
         if __package__:
             from . import director
@@ -652,7 +661,8 @@ def main():
             import director
         return director.run(sys.modules[__name__], sys.argv[2:])
     p = argparse.ArgumentParser(
-        description=__doc__, epilog="For automated planning, run d2v.py direct --help."
+        description=__doc__,
+        epilog="For planning, run d2v.py direct --help or d2v.py compete --help.",
     )
     p.add_argument(
         "mode",
@@ -730,6 +740,14 @@ def main():
         overlay = typography(job, shot, job["shots"].index(shot) + 1)
         with Image.open(folder / "clean.png") as image:
             check(image.size == tuple(job["size"]), "Unexpected poster size")
+            if shot.get("jury"):
+                single = dict(job, shots=[shot])
+                tracking = graphics.prepare(
+                    single, out, lambda *_: [job["frame"]], tool
+                )
+                pitch.draw(
+                    image, job, shot, job["frame"], tracking, font_family(job), []
+                )
             image.paste(overlay, mask=overlay.getchannel("A"))
             image.save(folder / "cover.png")
         print(folder / "cover.png")

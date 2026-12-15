@@ -15,6 +15,7 @@ import finishes
 import framing
 import interior
 import rhino_bridge
+import sections
 import semantics
 
 job = json.loads(Path(sys.argv[sys.argv.index("--") + 1]).read_text(encoding="utf8"))
@@ -288,6 +289,19 @@ for shot in job["shots"]:
         )
     )
     scene.frame_start, scene.frame_end = 1, shot["frames"]
+    bpy.context.view_layer.update()
+    cut = (
+        sections.Cut(
+            scene, shot["section"], objects, groups, bounds, job["model"], material
+        )
+        if "section" in shot
+        else None
+    )
+    lineup = (
+        sections.Lineup(scene, shot["lineup"], objects, groups, bounds, material)
+        if "lineup" in shot
+        else None
+    )
     folder = out / shot["id"]
     folder.mkdir(exist_ok=True)
     offsets = {}
@@ -335,6 +349,10 @@ for shot in job["shots"]:
         else:
             cinema.animate_strip(strip, t, frame)
         direction, right, distance, span = cinema.camera(cam, shot, aspect, at, frame)
+        if cut:
+            cut.key(frame, t)
+        if lineup:
+            lineup.key(frame, right)
         cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
         target = Vector(aim)
         target.z += at("lift", 0)
@@ -387,6 +405,10 @@ for shot in job["shots"]:
                 encoding="utf8",
             )
             pending.replace(folder / "complete.json")
+    if cut:
+        cut.close()
+    if lineup:
+        lineup.close()
     if room:
         room.reset()
     for item in [cam, cam.data, *offsets, *turns]:

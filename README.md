@@ -4,11 +4,11 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[下载 v0.7.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.7.0) · [观看 1080p 空间短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.7.0/Listening-Room.mp4) · [完整配置](design2video/assets/listening.json) · [MIT](LICENSE)
+[下载 v0.8.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.8.0) · [观看竞赛短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.8.0/Dial-Competition.mp4) · [设计简报](design2video/assets/competition-brief.json) · [逐镜工程](design2video/assets/competition.json) · [MIT](LICENSE)
 
-![Orris 在下午的聆听室，吊灯、陶瓶与书籍围绕音箱](docs/listening.jpg)
+![Dial 的动态剖切镜头，橙色切面标出壳体，内部显示电路板、连接轴和编码器](docs/competition.jpg)
 
-*Listening Room*　从窗边日光到纸灯亮起。四个镜头用 12 秒展示音箱、旋钮操作、织物与黄昏室内。示例将原创音箱最长边设为 42 cm，旋钮转过 123°。全片无声。
+*Dial / Competition*　24 秒，8 个镜头。用同机位配色对照解释主键层级，随后展示装配、剖切、尺寸参考和三款外壳。示例产品为原创概念模型。画面中的壳体凹腔和连接轴是为剖切添加的示意结构。
 
 ## 用 Codex 制作第一条短片
 
@@ -37,7 +37,56 @@ if (!(Test-Path "$root/skills/design2video")) {
 
 Codex 负责理解需求、选取镜头和看图修正。命令行负责执行明确的分镜参数。渲染脚本在本地运行，无需另配模型 API。只打开可信模型及其外部依赖。
 
-## v0.7.0 · 真实使用场景与空间叙事
+## v0.8.0 · 工业设计竞赛视觉导演
+
+先生成可编辑的镜头清单和首、中、尾帧预览，再按需要修改 project.json。以下命令可直接运行内置 Dial 示例。第二条使用同一输出目录，继续生成无声 MP4。
+
+```sh
+python design2video/scripts/d2v.py compete -o build/entry
+python design2video/scripts/d2v.py compete --resume --film -o build/entry
+```
+
+内置样片可用 `--seconds 30` 等参数调整至 8–600 整秒，按原分镜比例缩放并扣除转场重叠帧。只生成分镜配置用 `--plan-only`。需要自定义时长或素材时请在首次运行时传入，续跑时直接读取已有工程。横版画幅宽高比至少为 1.4，建议 16:9。中文显示需要本机字体，可在 project.json 中设置 font、brand.display 和 brand.sans。
+
+### 换成自己的作品
+
+```sh
+python design2video/scripts/d2v.py inspect product.3dm -o build/inventory
+python design2video/scripts/d2v.py compete product.3dm --brief brief.json --seconds 60 -o build/my-entry
+python design2video/scripts/d2v.py compete --resume --film -o build/my-entry
+```
+
+将 product.3dm 替换成真实模型路径或包含 model 和渲染参数的 JSON。CLI 使用输入模型、材质与画幅生成新的竞赛时间轴。传入自定义简报时，镜头时长均分，默认共 30 秒，可在生成后编辑。至少预留每镜一秒。保留既有手写分镜时，请用 board 和 render。
+
+最小简报只需三个字段。以下是演示文案，上架或参赛前请核对实际设计依据。
+
+```json
+{
+  "title": "桌面控制器",
+  "problem": "两个按键的颜色接近。",
+  "solution": "为主键增加橙色标记。"
+}
+```
+
+可按需要补充 [完整示例](design2video/assets/competition-brief.json) 中的字段。先从 inspect/model.json 核对网格名及选择器。工具不会自动补齐未提供的调研数据、内部机构或人体尺寸。
+
+| 参数 | 用途 |
+| --- | --- |
+| drawing | 指向相对于简报的 PNG 或 JPEG。提供与镜头构图对应的草图，可擦入三维渲染。省略时从渲染帧提取轮廓并标为 MODEL CONTOURS。 |
+| baseline | 在问题镜头应用对照材料，下一镜用同一角度划入设计方案。两者属于设计对照，不能当成用户测试。 |
+| steps | 每步给出 title，可选 note、parts、spread、spin、materials 和机位参数。用于展示设计推演与装配顺序。 |
+| section | 明确指定 targets，按世界坐标轴 x/y/z、起切侧 low/high、起止比例 travel 动画切除指定零件。使用封闭的静态实体。 |
+| measures | 每项写明 title、target、axis。x/y/z 表示世界轴包围盒跨度，height 表示从产品最低平面到该对象最高点的高度。使用 relative_to 可计算两个对象上表面的高度差。 |
+| lineup | 在同一正交镜头中并排展示两至三份模型。每款提供 name 和 materials，按对象名或分组覆盖材质。 |
+| closing / final_style | 设置收尾文字和灯光。未指定时采用暗场。 |
+
+**尺寸与结构的边界**　已知 Rhino 单位按源文件换算。没有可靠单位时显示 u。为概念模型提供 measurement_mm，代表假设的产品最长边毫米数。示例以 100 mm 为假设，旋钮主体外径由此换算为 48.45 mm。结果不能证明可制造性、舒适度或合规性。剖切使用 Blender 布尔修改器，输入开口网格或相交实体可能出现破面。导入外部模型不会自动生成内部零件。
+
+**输出与返工**　storyboard.md 列出帧区间、标题和设计说明。project.json 保留完整参数。board/board.jpg 展示各镜三帧。render/competition.json 记录尺寸来源与范围、剖切范围和 CMF 材质。render/film.mp4 是正式成片。修改文字、草图或参考尺寸后可直接 compose。更改几何、材质与剖面时重新渲染受影响镜头。逐镜 Blender 文件保留无字三维场景。竞赛模板未内置某一赛事的投稿规定，提交前请自行核对比赛要求。
+
+## 真实使用场景与空间叙事
+
+[Orris 聆听室](docs/listening.jpg) · [12 秒空间短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.7.0/Listening-Room.mp4)
 
 ```sh
 python design2video/scripts/d2v.py board design2video/assets/listening.json -o build/listening
@@ -359,7 +408,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.7.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.8.0 支持静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 

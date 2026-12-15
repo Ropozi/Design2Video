@@ -1,6 +1,6 @@
 ---
 name: design2video
-description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, spatial storytelling, residential study and listening room shots, moving controls, KeyShot handoff, 4K posters, HDRI look development, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, competition storyboards, automatic camera fitting, visual checks and targeted shot repairs in Chinese or English.
+description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, spatial storytelling, residential study and listening room shots, moving controls, KeyShot handoff, 4K posters, HDRI look development, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, industrial design competition films, sketch reveals, moving cutaways, ergonomic references, CMF lineups, automatic camera fitting, visual checks and targeted shot repairs in Chinese or English.
 ---
 
 # Design2Video
@@ -20,6 +20,18 @@ Use the direct command for a new static-model film. Read supplied posters and de
 Run python <script> direct product.glb --brief brief.json --seconds 30 -o work. Choose 30, 60, 90 or 180 seconds for competition templates or specify 6–600 whole seconds. Omit the positional source only for the example Dial model. A JSON source supplies model, style, format and materials. Direct replaces the source shot list with a fresh plan in the new output directory. Use the normal render command for a supplied timeline that should be preserved.
 
 Read work/storyboard.md, work/review.json and view work/board/board.jpg. For plan-only requests add --plan-only. The planner uses static orthographic camera fits and sampled visibility checks. Explicit feature choices remain unchanged even if hidden. Inspect remaining issues, technical labels, factual accuracy, continuity and visual quality. Edit work/project.json while preserving framing metadata. Then run python <script> direct --resume -o work --film for a full render. Direct allows one automatic repair pass per invocation and saves before-repair.json if needed. Reuse the same output folder only for that project. External textures or mesh dependencies changed in place require a fresh folder. Use normal commands for manual cinematic cameras and moving assemblies.
+
+## Direct an industrial design competition film
+
+Use the compete workflow for a design argument. Inspect the model, read the supplied brief, and choose one user problem and one visible response. Translate supported evidence into UTF-8 JSON following [competition-brief.json](assets/competition-brief.json). Include title, problem and solution. Use only verified mesh names in baseline, steps, measures, section and lineup. Avoid inferred performance, dimensions, research or mechanisms.
+
+Run python <script> compete model.3dm --brief brief.json --seconds 30 -o work. A project JSON can supply materials and render settings instead of a model path. Use --plan-only to stop after planning. Omit model and brief for the built-in [competition film](assets/competition.json). The built-in cut runs for 24 seconds by default. Pass --seconds to retime it. Review project.json, storyboard.md, board/board.jpg and board/competition.json. Edit the generated project and run python <script> compete --resume --film -o work to encode. The board previews the individual shots. Verify wipes on the film.
+
+- Use drawing for an aligned local PNG or JPEG, or label the generated contour pass as a model-derived study. Treat altered baseline finishes as proposed alternatives. Make one claim per frame. Do not represent a designed comparison as an observed user study.
+- Use section only for stationary, closed meshes with actual internals. Name targets explicitly and inspect the exposed structure, cut-face color and topology. The Dial example uses an illustrative underside recess and spindle in its cutaway only.
+- For ergonomics use a measure with target and axis x/y/z, or height from the normalized ground to the world bounding-box top. For two heights use relative_to and comparison. The measurements are design references. Use measurement_mm only for an explicitly declared assumed longest dimension. Do not infer human comfort or compliance. Report the unit source.
+- Plan two or three CMF options in lineup. Use a centered orthographic shot, avoid overlays, and verify labels and assignments. The lineup duplicates visible static geometry in the shot, without editing the source.
+- Deliver the silent video, storyboard, editable per-shot scenes, technical report and limitations. The presentation layer can be revised with compose. Compare source notes against the rendered output before delivery.
 
 ## Stage
 

@@ -69,7 +69,11 @@ def project(folder, request, groups):
                 > 0.001
             ):
                 raise ValueError(f"Camera projection mismatch: {key} frame {i}")
-            frame[key] = {"basis": [list(v) for v in basis], "span": list(hi - lo)}
+            frame[key] = {
+                "basis": [list(v) for v in basis],
+                "low_z": lo.z,
+                "span": list(hi - lo),
+            }
         result[str(i)] = frame
     (folder / "projection.json").write_text(
         json.dumps({"request": request, "data": result}, ensure_ascii=False),
