@@ -257,3 +257,62 @@ class Review:
             }
             for key, shot in self.data.items()
         }
+
+
+def chapter(job, shot):
+    """Lower-third title for wide room views. A soft falloff protects text contrast."""
+    w, h = job["size"]
+    unit = min(h, w / 1.6)
+    brand = job.get("brand", {})
+    layer = Image.new("RGBA", (w, h), "#1E160E")
+    field = Image.new("L", (160, 90))
+    field.putdata(
+        [
+            round(168 * math.exp(-(((i - 12) / 45) ** 2) - ((j - 85) / 20) ** 2))
+            for j in range(90)
+            for i in range(160)
+        ]
+    )
+    layer.putalpha(field.resize((w, h), Image.Resampling.BICUBIC))
+    draw = ImageDraw.Draw(layer)
+    x = 0.059 * w
+    info = shot["chapter"]
+    for key, scale, pos in (("title", 0.085, 0.814), ("note", 0.023, 0.898)):
+        value = info.get(key)
+        if not value:
+            continue
+        serif = key == "title"
+        font_path = brand.get("display" if serif else "sans")
+        if not value.isascii() and not font_path:
+            font_path = job.get("font") or next(
+                (
+                    p
+                    for p in (
+                        "C:/Windows/Fonts/msyh.ttc",
+                        "/System/Library/Fonts/PingFang.ttc",
+                    )
+                    if Path(p).is_file()
+                ),
+                None,
+            )
+        size = max(10, round(scale * unit))
+        font = face(font_path, size, serif)
+        while font.getlength(value) > 0.36 * w and size > 8:
+            size -= 1
+            font = face(font_path, size, serif)
+        if font.getlength(value) > 0.36 * w:
+            raise ValueError("Shorten chapter text")
+        if not serif:
+            draw.line(
+                (x, h * pos, x + 0.037 * unit, h * pos),
+                fill="#EEC08A",
+                width=max(1, round(0.003 * unit)),
+            )
+        draw.text(
+            (x if serif else x + 0.055 * unit, h * pos),
+            value,
+            font=font,
+            fill="#FFFAED",
+            anchor="lm",
+        )
+    return layer

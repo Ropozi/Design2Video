@@ -233,6 +233,21 @@ def build(make):
                     for i in range(4)
                 )
     add("Thread", thread_verts, thread_faces, yarn)
+    # Keep the indicator, dial and knurling on a single mechanical axis.
+    knob = bpy.data.objects.new("Knob assembly", None)
+    bpy.context.scene.collection.objects.link(knob)
+    knob.location = (0.99, 0, 2.274)
+    bpy.context.view_layer.update()
+    for part in list(bpy.context.scene.objects):
+        if part.name.split(".")[0] in {
+            "Volume",
+            "Flute",
+            "Lathed lip",
+            "Cap",
+            "Pointer",
+        }:
+            part.parent = knob
+            part.matrix_parent_inverse = knob.matrix_world.inverted()
     for sign in (-1, 1):
         for rad, distance, depth, mat in (
             (0.172, 2.015, 0.072, dark),

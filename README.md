@@ -4,11 +4,11 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[下载 v0.6.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.6.0) · [观看 1080p 短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.6.0/Orris.mp4) · [摄影参数](design2video/assets/orris.json) · [MIT](LICENSE)
+[下载 v0.7.0](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.7.0) · [观看 1080p 空间短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.7.0/Listening-Room.mp4) · [完整配置](design2video/assets/listening.json) · [MIT](LICENSE)
 
-![Orris 便携音箱，日光下的编织外罩、皮革提带与金属控制器](docs/orris.jpg)
+![Orris 在下午的聆听室，吊灯、陶瓶与书籍围绕音箱](docs/listening.jpg)
 
-*Orris / Sound Objects 01*　原创便携音箱概念。14 秒，24 fps，五个镜头。冷色暗场开场，依次观察旋钮、编织网罩与皮革提带，最后回到暖光全景。视频由 Blender Cycles 渲染，KeyShot 用于独立静帧校样。
+*Listening Room*　从窗边日光到纸灯亮起。四个镜头用 12 秒展示音箱、旋钮操作、织物与黄昏室内。示例将原创音箱最长边设为 42 cm，旋钮转过 123°。全片无声。
 
 ## 用 Codex 制作第一条短片
 
@@ -37,7 +37,50 @@ if (!(Test-Path "$root/skills/design2video")) {
 
 Codex 负责理解需求、选取镜头和看图修正。命令行负责执行明确的分镜参数。渲染脚本在本地运行，无需另配模型 API。只打开可信模型及其外部依赖。
 
-## v0.6.0 · 产品摄影与视觉复核
+## v0.7.0 · 真实使用场景与空间叙事
+
+```sh
+python design2video/scripts/d2v.py board design2video/assets/listening.json -o build/listening
+python design2video/scripts/d2v.py render design2video/assets/listening.json -o build/listening --resume
+python design2video/scripts/d2v.py poster design2video/assets/listening.json -o build/listening --shot room --frame 27
+```
+
+每个镜头的 scene.blend 都有独立的 D2V | Interior 集合。墙、窗框、百叶、灯具、柜体、陈设和光源可以继续编辑。场景为正面开放的摄影布景，适合室内正面视角。场景采用自己的灯光，不使用棚拍扫光。产品不随布景缩放，建模时将房间的米制尺寸换算到产品坐标系。
+
+| 场景 | 布置与尺度 |
+| --- | --- |
+| listening | 适用于最长边 0.12–0.85 m、深度不超过 0.54 m 的小件产品。放置在 0.74 m 高的木质边柜上。 |
+| study | 适用于最长边 0.6–2.4 m 的落地家具。含地毯、低柜、侧窗与纸灯。可指定桌面或固定软垫来摆放道具。 |
+
+### 在自己的书房里拍摄
+
+先用 inspect 检查对象名称。以下 JSON 适用于带有 Desktop 网格的桌子，替换文件名与网格名后可直接用于 board。没有合适桌面时删去 surface。
+
+```json
+{
+  "model": "desk.3dm",
+  "space": {"set": "study", "surface": "Desktop", "props": true},
+  "shots": [
+    {
+      "id": "evening", "seconds": 6, "lens": [48, 48],
+      "yaw": [14, 22], "pitch": [13, 9], "width": [5.8, 7.2],
+      "ease": "cinematic", "daylight": [1, 0.16], "lamp": [0.15, 1],
+      "chapter": {"title": "窗边", "note": "18:10    暮色渐深"}
+    }
+  ]
+}
+```
+
+- 能识别 Rhino 单位时自动读取尺寸。无单位模型需显式给出 space.long_edge_m，数值为产品包围盒最长边的米数。手动设置优先，结果记录在 space.json。
+- surface 是固定桌面网格的准确名称，可用区域需容纳速写本、铅笔和杯子。rest 指向约 0.16–0.43 m 宽的固定休憩垫，可放置风格化睡猫。props 关闭可选的书籍、花瓶和桌面摆件，rest 独立控制。道具按静态包围盒定位，需检查穿插、支撑和遮挡。场景演示不证明实际人体工学或动物使用效果。
+- daylight 与 lamp 是 0 到 1 的起止强度。space.sun 是直射光倍率，取值 0 到 3。chapter 的时间是展示文案，不参与太阳位置计算。标题支持中文，可用 brand.display 和 brand.sans 指定字体。
+- 用 `"spin": {"Knob assembly": {"axis": "z", "degrees": [0, 123]}}` 指定绕对象原点的角位移。后续镜头以 [123, 123] 保持姿态。滑移继续使用 parts 和 spread。多部件旋转请事先建立共同父级和正确轴心。每镜头从原始模型状态开始。
+- story.json 记录帧区间、灯光、旋转与平移。检查 state_changes 中的跨镜头变化是否有意为之。检查针对具名通道的首尾数值，无法验证碰撞、物理可行性或转场中间每一帧。
+- 自动导演也读取 space，生成环境开场和入夜结尾。具体操作镜头请在生成的 project.json 中设置。普通 render 支持 --resume，逐镜保存完成标记并复用参数匹配的成套帧。未完成的镜头整镜重渲。只改章节文案可用 compose。
+
+## 产品摄影与视觉复核
+
+[Orris 棚拍封面](docs/orris.jpg) · [14 秒产品短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.6.0/Orris.mp4) · [摄影参数](design2video/assets/orris.json)
 
 ```sh
 python design2video/scripts/d2v.py board design2video/assets/orris.json -o build/orris
@@ -316,7 +359,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.6.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.7.0 聚焦静态模型的产品展示、微距、分层拆解和回装。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 

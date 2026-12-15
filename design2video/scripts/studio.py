@@ -13,6 +13,7 @@ import atelier
 import cinema
 import finishes
 import framing
+import interior
 import rhino_bridge
 import semantics
 
@@ -243,7 +244,7 @@ def studio():
     r.image_settings.color_mode = "RGB"
     r.image_settings.compression = 12
     r.use_persistent_data = True
-    rig = cinema.rig(scene, material)
+    rig = None if job.get("space") else cinema.rig(scene, material)
     bpy.ops.object.camera_add()
     cam = scene.camera = bpy.context.object
     cam.data.type = "ORTHO"
@@ -257,6 +258,13 @@ if job["mode"] == "handoff":
 if job["mode"] == "inspect":
     sys.exit(0)
 cam, rig = studio()
+room = None
+if job.get("space"):
+    scene.world = bpy.data.worlds.new("Window light")
+    scene.world.color = (0.095, 0.105, 0.13)
+    info = json.loads((out / "model.json").read_text(encoding="utf8"))
+    room = interior.Room(scene, job, info, material)
+    (out / "space.json").write_text(json.dumps(room.info, indent=2), encoding="utf8")
 atelier.environment(scene, job.get("hdri"))
 aspect = scene.render.resolution_x / scene.render.resolution_y
 for shot in job["shots"]:
@@ -269,8 +277,15 @@ for shot in job["shots"]:
     cinema.apply_finishes(
         scene, shot.get("materials", {}), groups, bounds, semantics.resolve, material
     )
-    strip = cinema.light(
-        scene, rig, shot.get("style", job.get("style", "classic")), shot.get("sweep", 0)
+    strip = (
+        None
+        if room
+        else cinema.light(
+            scene,
+            rig,
+            shot.get("style", job.get("style", "classic")),
+            shot.get("sweep", 0),
+        )
     )
     scene.frame_start, scene.frame_end = 1, shot["frames"]
     folder = out / shot["id"]
@@ -290,6 +305,20 @@ for shot in job["shots"]:
         )
         local = parent.to_3x3().inverted() @ Vector(delta) if parent else Vector(delta)
         offsets[obj] = (obj.location.copy(), local)
+    turns = {}
+    for name, spec in shot.get("spin", {}).items():
+        if name not in objects:
+            raise ValueError(f"Unknown pivot {name}")
+        obj = objects[name]
+        mode = obj.rotation_mode
+        if mode in ("QUATERNION", "AXIS_ANGLE"):
+            obj.rotation_mode = "XYZ"
+        turns[obj] = (
+            obj.delta_rotation_euler.copy(),
+            "xyz".index(spec["axis"]),
+            spec["degrees"],
+            mode,
+        )
     for frame in range(1, scene.frame_end + 1):
         t = (frame - 1) / max(1, scene.frame_end - 1)
         if shot.get("ease") == "cinematic":
@@ -301,7 +330,10 @@ for shot in job["shots"]:
             start, end = shot.get(key, [default, default])
             return start + (end - start) * t
 
-        cinema.animate_strip(strip, t, frame)
+        if room:
+            room.animate(at, frame)
+        else:
+            cinema.animate_strip(strip, t, frame)
         direction, right, distance, span = cinema.camera(cam, shot, aspect, at, frame)
         cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
         target = Vector(aim)
@@ -315,6 +347,11 @@ for shot in job["shots"]:
         cam.keyframe_insert("rotation_euler", frame=frame)
         cam.data.keyframe_insert("ortho_scale", frame=frame)
         cam.data.keyframe_insert("lens", frame=frame)
+        for obj, (base, axis, (start, end), _) in turns.items():
+            obj.delta_rotation_euler[axis] = base[axis] + math.radians(
+                start + (end - start) * t
+            )
+            obj.keyframe_insert("delta_rotation_euler", frame=frame)
         for obj, (base, delta) in offsets.items():
             obj.location = base + delta * at("spread", 0)
             obj.keyframe_insert("location", frame=frame)
@@ -339,9 +376,24 @@ for shot in job["shots"]:
                 json.dumps(checks, indent=2), encoding="utf8"
             )
     else:
-        bpy.ops.render.render(animation=True)
-    for item in [cam, cam.data, *offsets]:
+        result = bpy.ops.render.render(animation=True)
+        if "FINISHED" not in result:
+            raise RuntimeError(f"Interrupted shot {shot['id']}")
+        # Keep completed takes reusable even if a later shot is interrupted.
+        if "stamps" in job:
+            pending = folder / "complete.tmp"
+            pending.write_text(
+                json.dumps(job["stamps"][shot["id"]], ensure_ascii=False),
+                encoding="utf8",
+            )
+            pending.replace(folder / "complete.json")
+    if room:
+        room.reset()
+    for item in [cam, cam.data, *offsets, *turns]:
         item.animation_data_clear()
+    for obj, (base, _, _, mode) in turns.items():
+        obj.delta_rotation_euler = base
+        obj.rotation_mode = mode
     for obj, (base, _) in offsets.items():
         obj.location = base
     for name, mesh in originals.items():

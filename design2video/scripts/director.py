@@ -165,6 +165,7 @@ def plan(config, info, brief, seconds):
             "auto_materials",
             "hdri",
             "brand",
+            "space",
             "materials",
         )
         if k in config
@@ -179,6 +180,15 @@ def plan(config, info, brief, seconds):
     ]
     index = 0
     roles_seen = set()
+    room = config.get("space")
+    if room:
+        arcs = [
+            (21, 7, 13, 9),
+            (9, 27, 25, 16),
+            (26, 8, 33, 25),
+            (5, 22, 17, 24),
+            (24, 12, 35, 27),
+        ]
     for i in range(count):
         number = i + 1
         part = None
@@ -208,7 +218,7 @@ def plan(config, info, brief, seconds):
             roles_seen.add(part)
         a, b, e, f = arcs[i % len(arcs)]
         if purpose == "closing":
-            a, b, e, f = 32, 4, 43, 26
+            a, b, e, f = (9, 22, 15, 9) if room else (32, 4, 43, 26)
         if part:
             a, b, e, f = a * 0.6, b * 0.6, max(e, 30), max(f, 36)
         start, end = round(i * frames / count), round(number * frames / count)
@@ -230,6 +240,22 @@ def plan(config, info, brief, seconds):
         if caption:
             shot["overlays"] = [{"type": "subtitle", "text": caption}]
         fit(shot, parts, wide)
+        if room:
+            shot.update(ease="cinematic")
+            if purpose in ("opening", "closing"):
+                shot.pop("label", None)
+                shot.pop("overlays", None)
+                shot["shift"] = 0
+                shot.pop("ink", None)
+                shot["chapter"] = {"title": title}
+                if caption:
+                    shot["chapter"]["note"] = caption
+                fit(shot, parts, wide)
+                factor = 1.65 if room["set"] == "listening" else 1.36
+                shot["width"] = [round(w * factor, 4) for w in shot["width"]]
+                shot["target"][2] += 0.38
+            if purpose == "closing":
+                shot.update(daylight=[1, 0.16], lamp=[0.15, 1])
         result["shots"].append(shot)
     return result
 
@@ -274,7 +300,11 @@ def script(project):
         start -= s.get("transition", {}).get("frames", 0)
         end = start + round(project["fps"] * s["seconds"])
         text = " · ".join(
-            [s.get("label", "")]
+            [
+                s.get("label", ""),
+                s.get("chapter", {}).get("title", ""),
+                s.get("chapter", {}).get("note", ""),
+            ]
             + [v["text"] for v in s.get("overlays", []) if v["type"] == "subtitle"]
         ).strip(" ·")
         subject = s["framing"]["part"] or "Full product"
@@ -299,8 +329,12 @@ def cached(api, job, shot):
         expected = {"shot": shot, "geometry": api.geometry(job, shot)}
         if not (folder / "checks.json").is_file():
             return False
+    try:
+        recorded = read(stamp)
+    except (OSError, ValueError):
+        return False
     return (
-        read(stamp) == expected
+        recorded == expected
         and (folder / "scene.blend").is_file()
         and all((folder / f"f_{i:04}.png").is_file() for i in api.frames(shot, board))
     )

@@ -1,0 +1,174 @@
+{
+  "model": "orris",
+  "size": [
+    1920,
+    1080
+  ],
+  "samples": 18,
+  "fps": 24,
+  "style": "atelier",
+  "shots": [
+    {
+      "id": "room",
+      "seconds": 3,
+      "yaw": [
+        17,
+        9
+      ],
+      "pitch": [
+        9,
+        6
+      ],
+      "width": [
+        10.8,
+        7.8
+      ],
+      "lens": [
+        46,
+        46
+      ],
+      "target": [
+        0,
+        0,
+        2.55
+      ],
+      "ease": "cinematic",
+      "chapter": {
+        "title": "Orris",
+        "note": "16:30     /     Listening room"
+      }
+    },
+    {
+      "id": "detail",
+      "seconds": 2.5,
+      "yaw": [
+        49,
+        24
+      ],
+      "pitch": [
+        26,
+        38
+      ],
+      "width": [
+        1.65,
+        1.28
+      ],
+      "lens": [
+        80,
+        80
+      ],
+      "target": [
+        0.86,
+        -0.08,
+        2.11
+      ],
+      "ease": "cinematic",
+      "fstop": 1.4,
+      "spin": {
+        "Knob assembly": {
+          "axis": "z",
+          "degrees": [
+            0,
+            123
+          ]
+        }
+      }
+    },
+    {
+      "id": "texture",
+      "seconds": 2.5,
+      "yaw": [
+        -39,
+        -18
+      ],
+      "pitch": [
+        13,
+        8
+      ],
+      "width": [
+        2.4,
+        2.16
+      ],
+      "lens": [
+        76,
+        76
+      ],
+      "target": [
+        -0.12,
+        -0.72,
+        1.12
+      ],
+      "ease": "cinematic",
+      "slide": [
+        -0.78,
+        0.66
+      ],
+      "fstop": 1.5,
+      "spin": {
+        "Knob assembly": {
+          "axis": "z",
+          "degrees": [
+            123,
+            123
+          ]
+        }
+      }
+    },
+    {
+      "id": "dusk",
+      "seconds": 4,
+      "yaw": [
+        10,
+        20
+      ],
+      "pitch": [
+        10,
+        8
+      ],
+      "width": [
+        6,
+        10.9
+      ],
+      "lens": [
+        52,
+        52
+      ],
+      "target": [
+        0,
+        0,
+        2.2
+      ],
+      "ease": "cinematic",
+      "daylight": [
+        1,
+        0.075
+      ],
+      "lamp": [
+        0.15,
+        1
+      ],
+      "spin": {
+        "Knob assembly": {
+          "axis": "z",
+          "degrees": [
+            123,
+            123
+          ]
+        }
+      },
+      "chapter": {
+        "title": "Afterglow",
+        "note": "18:10     /     The evening light"
+      }
+    }
+  ],
+  "brand": {
+    "accent": "#B65029",
+    "series": "SOUND OBJECTS",
+    "edition": "01"
+  },
+  "space": {
+    "set": "listening",
+    "long_edge_m": 0.42
+  }
+}

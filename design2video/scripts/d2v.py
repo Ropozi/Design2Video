@@ -17,10 +17,11 @@ if (Path(__file__).parent / "_deps").is_dir():
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 if __package__:
-    from . import editorial, graphics
+    from . import editorial, graphics, spatial
 else:
     import editorial
     import graphics
+    import spatial
 
 HERE = Path(__file__).resolve().parent
 DEMO = HERE.parent / "assets" / "dial.json"
@@ -308,6 +309,7 @@ def load(path, *, planning=False):
             f"{name}: invalid parts",
         )
         check(not parts or "spread" in shot, f"{name}: missing spread")
+    spatial.validate(data)
     validate_timing(shots)
     return data
 
@@ -323,6 +325,7 @@ def save(path, data):
 
 def geometry(job, shot):
     return {
+        **({"space": job["space"]} if job.get("space") else {}),
         **(
             {"auto_materials": job["auto_materials"]}
             if job.get("auto_materials")
@@ -362,6 +365,7 @@ def geometry(job, shot):
             if k
             not in (
                 "framing",
+                "chapter",
                 "auto_detail",
                 "label",
                 "caption",
@@ -392,7 +396,10 @@ def render(job, only):
     if job["mode"] != "inspect":
         for shot in selected:
             (out / shot["id"] / "complete.json").unlink(missing_ok=True)
-    save(out / "job.json", dict(job, shots=selected))
+    request = dict(job, shots=selected)
+    if job["mode"] == "render":
+        request["stamps"] = {s["id"]: geometry(job, s) for s in selected}
+    save(out / "job.json", request)
     subprocess.run(
         [
             tool("blender"),
@@ -411,7 +418,10 @@ def render(job, only):
     check((out / "model.json").exists(), "Missing model inventory")
     if job["mode"] == "render":
         for shot in selected:
-            save(out / shot["id"] / "complete.json", geometry(job, shot))
+            check(
+                (out / shot["id"] / "complete.json").is_file(),
+                f"Unfinished shot {shot['id']}",
+            )
 
 
 def font_family(job):
@@ -434,6 +444,8 @@ def font_family(job):
 
 
 def typography(job, shot, index):
+    if shot.get("chapter"):
+        return editorial.chapter(job, shot)
     if job.get("brand"):
         return editorial.lockup(job, shot, index)
     w, h = job["size"]
@@ -540,7 +552,7 @@ def compose(job):
             im = src.convert("RGB")
         if ImageStat.Stat(im.resize((32, 18)).convert("L")).mean[0] < 5:
             warnings.append(f"Near black: {shot['id']} frame {i}")
-        if job.get("brand") and not board:
+        if (job.get("brand") or shot.get("chapter")) and not board:
             editorial.animate(im, layer, shot, i, job["fps"])
         else:
             im.paste(layer, mask=layer.getchannel("A"))
@@ -625,6 +637,8 @@ def compose(job):
         captions = graphics.subtitles(job)
         if captions or (out / "subtitles.srt").is_file():
             (out / "subtitles.srt").write_text(captions, encoding="utf8")
+    if job.get("space") or any(s.get("spin") for s in job["shots"]):
+        save(out / "story.json", spatial.narrative(job))
     save(out / "quality.json", review.result())
     save(out / "report.json", report)
     print(out, report)
@@ -657,6 +671,7 @@ def main():
     p.add_argument("--shot", help="Re-render one shot, reusing completed shots")
     p.add_argument("--frame", type=int, help="Poster frame, numbered from one")
     p.add_argument("--cpu", action="store_true")
+    p.add_argument("--resume", action="store_true", help="Reuse completed render shots")
     args = p.parse_args()
     if args.mode == "doctor":
         for name in ("blender", "ffmpeg", "ffprobe"):
@@ -692,7 +707,23 @@ def main():
         ratio = min(1, 640 / max(job["size"]))
         job["size"] = [2 * round(x * ratio / 2) for x in job["size"]]
         job["samples"] = min(4, job["samples"])
-    if args.mode != "compose":
+    if args.resume:
+        check(
+            args.mode == "render" and not args.shot,
+            "--resume requires render without --shot",
+        )
+        if __package__:
+            from . import director
+        else:
+            import director
+        missing = [
+            s["id"]
+            for s in job["shots"]
+            if not director.cached(sys.modules[__name__], job, s)
+        ]
+        if missing or not (out / "model.json").is_file():
+            render(job, missing or None)
+    elif args.mode != "compose":
         render(job, args.shot)
     if args.mode == "poster":
         folder = out / args.shot

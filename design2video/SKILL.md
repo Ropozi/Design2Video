@@ -1,6 +1,6 @@
 ---
 name: design2video
-description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, KeyShot handoff, 4K posters, HDRI look development, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, competition storyboards, automatic camera fitting, visual checks and targeted shot repairs in Chinese or English.
+description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, spatial storytelling, residential study and listening room shots, moving controls, KeyShot handoff, 4K posters, HDRI look development, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, competition storyboards, automatic camera fitting, visual checks and targeted shot repairs in Chinese or English.
 ---
 
 # Design2Video
@@ -59,6 +59,16 @@ Run python <script> poster project.json --shot ID --frame N -o work for a fresh 
 
 For KeyShot, run python <script> handoff project.json -o work. If KeyShot MCP is available, check status, import handoff/product.fbx to a new BIP in the allowed KeyShot output directory, center and ground it, then render a square proof. Inspect the result for framing, texture and color drift. FBX transfers static geometry and approximate materials, not the Cycles node graphs, studio lights or animation. Keep the BIP with any linked files. If the plugin is unavailable, deliver the FBX and OBJ package and disclose that no KeyShot render was verified.
 
+## Place a product in a room
+
+Use [listening.json](assets/listening.json) for tabletop staging. For the furniture preset use space.set study. Keep room-set shots separate from studio lighting presets. Exterior shots are outside these presets. When planning with direct, specify space in the input project JSON. Opening and closing shots establish context and the final shot shifts into evening. Hand-author interaction shots against real mesh names and pivots, especially for VFX or close-ups. The project is silent by default.
+
+Read inspect/model.json to choose actual supports. Known Rhino units determine length. For other sources give space.long_edge_m, the longest product dimension in metres. If scale is unknown use an explicitly labeled estimate or request dimensions when necessary. Listening places the original product base on a 0.74 m credenza. Study keeps furniture on the floor. Surface and rest are optional exact mesh names in study, used to stage a notebook and cup on a desktop and a stylized sleeping cat on a fixed cushion. Omit unsuitable cues. Props use bounding-box tops, not collision solving. Only use stationary supports. Check whether the chosen anchors align with actual contact surfaces.
+
+Use one action per shot. Set daylight and lamp to pairs between 0 and 1. Set spin on a known pivot, with axis x/y/z and degrees [start,end]. Use parts and spread for translations. Carry end positions explicitly into later shots, even when outside the frame. A chapter with title and optional note adds a lower third without changing 3D frames. Keep it away from other graphics.
+
+Read space.json for scale and placement, and story.json for the timed cues. Check state_changes at cuts and fix unintended resets. Verify saved frames for room occlusions, collisions, support, legibility and continuity. Distinguish staged stories from observed behavior and verified ergonomics. Deliver project JSON, film and relevant stills.
+
 ## Explain a product
 
 Adapt [annotated.json](assets/annotated.json) for technical graphics. Add overlays to each shot. Use compose with existing clean frame sequences, scene.blend and model.json when only annotations change. Projection uses saved cameras and mesh bounding boxes. Use trusted local files. Screen graphics are in the film, not baked into Blender meshes.
@@ -72,6 +82,6 @@ Adapt [annotated.json](assets/annotated.json) for technical graphics. Add overla
 
 Run `python <script> board project.json -o work`. View work/board/board.jpg, one row per shot. Check first, middle and last frames for cropping, collisions, legibility, contrast, continuity and faithfulness. Adjust framing before full rendering. A board-only request ends here.
 
-Run `python <script> render project.json -o work` for the full film. Use --cpu on incompatible GPUs. Use compose for text-only revisions and render --shot ID for one changed shot with other shots cached. Re-render all when model contents, textures or renderer change. Use separate output directories for separate projects.
+Run `python <script> render project.json -o work` for the full film. Add --resume to reuse complete shots after an interruption. Partial shots restart from the beginning. Use --cpu on incompatible GPUs. Use compose for text-only revisions and render --shot ID for one changed shot with other shots cached. Re-render all when model contents, textures or renderer change. Use separate output directories for separate projects.
 
 Read work/render/report.json and work/render/quality.json. Contrast and brightness flags are diagnostic hints. Use visual inspection to assess the actual output. Compare the silhouette and finish against the reference, inspect full-size detail crops for texture or glyph issues, and compare adjacent frames around suspected exposure jumps. State observed flaws, changes and remaining limits. Inspect work/render/board.jpg plus relevant frames. Check duration against the brief. Frame counts and near-black checks cannot certify engineering accuracy or aesthetics. Repair observed issues and verify the result. Return links to film.mp4, board.jpg, the editable project JSON and per-shot scene.blend files. Disclose assumptions, omitted deliverables and remaining review needs.
