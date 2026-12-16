@@ -9,9 +9,11 @@ import os
 import queue
 import re
 import secrets
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -141,6 +143,22 @@ def preview(key):
                     },
                     None,
                 )
+            except MemoryError as exc:
+                raise ValueError(
+                    "解析模型时内存不足，请关闭其他大型项目或导出较轻的网格副本。"
+                ) from exc
+            except ValueError as exc:
+                report = folder / "rhino.json"
+                if str(exc).startswith("Rhino import stopped") and report.exists():
+                    info = read(report)
+                    errors = info.get("errors", [])
+                    missing = sum(
+                        reason == "Missing render mesh" for _, reason in errors
+                    )
+                    raise ValueError(
+                        f"无法完整导入。可用 {len(info['parts'])} 件，{missing} 件缺少渲染网格，{len(errors) - missing} 件几何不支持或无效。请在 Rhino 中保存带渲染网格的副本或导出 GLB。"
+                    ) from exc
+                raise
             except subprocess.CalledProcessError as exc:
                 report = folder / "rhino.json"
                 if report.exists() and read(report).get("errors"):
@@ -150,11 +168,48 @@ def preview(key):
                 raise ValueError("Blender 无法读取模型，检查文件和网格。") from exc
             require((folder / "preview.glb").stat().st_size > 32, "预览模型为空")
             write(marker, {"key": key})
+            (folder / "rhino.bin").unlink(missing_ok=True)
         return read(folder / "model.json")
+
+
+RHINO_LIMIT = 2 * 1024**3
+BLOCK_SIZE = 4 * 1024**2
+
+
+def receive_rhino(stream, size):
+    """Receive a local file without buffering the whole archive in Python."""
+    require(0 < size <= RHINO_LIMIT, "Rhino 3DM 文件为空或超过 2 GiB")
+    base = HOME / "models"
+    base.mkdir(parents=True, exist_ok=True)
+    require(shutil.disk_usage(base).free > size, "本机缓存目录可用磁盘空间不足")
+    sha = hashlib.sha256()
+    with tempfile.TemporaryDirectory(dir=base, prefix="incoming-") as temp:
+        pending = Path(temp) / "source.3dm"
+        remaining = size
+        with pending.open("wb") as sink:
+            while remaining:
+                chunk = stream.read(min(BLOCK_SIZE, remaining))
+                require(chunk, "传输中断，模型未保存。请重试。")
+                sha.update(chunk)
+                sink.write(chunk)
+                remaining -= len(chunk)
+        key = sha.hexdigest()[:32]
+        with LOCK:
+            folder = base / key
+            folder.mkdir(exist_ok=True)
+            dest = folder / "source.3dm"
+            if not dest.exists() or dest.stat().st_size != size:
+                pending.replace(dest)
+    preview(key)
+    return {"key": key}
 
 
 def upload(ext, data):
     require(ext in ("glb", "obj", "3dm"), "仅支持 GLB、OBJ、3DM")
+    if ext == "3dm":
+        from io import BytesIO
+
+        return receive_rhino(BytesIO(data), len(data))
     if ext == "obj":
         require(
             not re.search(rb"(?im)^\s*mtllib\b", data),
@@ -513,7 +568,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-Studio") != TOKEN:
                 return self.send_error(403)
             size = int(self.headers.get("Content-Length", "0"))
-            match = re.fullmatch("/api/import/(glb|3dm|obj)", route)
+            if route == "/api/import/3dm":
+                return self.reply(receive_rhino(self.rfile, size))
+            match = re.fullmatch("/api/import/(glb|obj)", route)
             require(
                 0 < size <= (150 * 1024 * 1024 if match else 2 * 1024 * 1024),
                 "文件为空或超过大小限制",

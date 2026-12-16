@@ -140,7 +140,13 @@ def import_model():
 
         orris.build(material)
     elif Path(path).suffix.lower() == ".3dm":
-        source = rhino_bridge.import_scene(out, bpy, scene, material)
+        source = rhino_bridge.import_scene(
+            out,
+            bpy,
+            scene,
+            material,
+            preview=job.get("web_preview", False) and job["mode"] == "inspect",
+        )
     elif Path(path).suffix.lower() == ".obj":
         bpy.ops.wm.obj_import(filepath=path)
     else:

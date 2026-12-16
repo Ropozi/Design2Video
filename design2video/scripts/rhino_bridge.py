@@ -122,12 +122,80 @@ def read_geometry(stream, sizes):
     return vertices, faces, normals
 
 
-def import_scene(out, bpy, scene, material):
+def proxy_geometry(stream, sizes):
+    """Cluster vertices per Rhino face in Blender. Never use for final geometry."""
+    import numpy as np
+
+    vertices, faces, normals = [], [], []
+    for nv, nf, nn in sizes:
+        verts = np.fromfile(stream, dtype=np.float32, count=nv).reshape((-1, 3))
+        quads = np.fromfile(stream, dtype=np.int32, count=nf).reshape((-1, 4))
+        ns = np.fromfile(stream, dtype=np.float32, count=nn).reshape((-1, 3))
+        if len(quads) > 800:
+            lo = verts.min(axis=0)
+            extent = verts.max(axis=0) - lo
+            # Adapt density to part complexity, retaining thin structures.
+            resolution = min(62, max(12, round(len(quads) ** 0.275 * 1.4)))
+            span = np.maximum(extent, extent.max() * 0.16)
+            scale = resolution / np.maximum(span, 1e-12)
+            cells = np.rint((verts - lo) * scale).astype(np.int32)
+            keys = cells[:, 0] + 128 * cells[:, 1] + 16384 * cells[:, 2]
+            unique, groups = np.unique(keys, return_inverse=True)
+            groups = groups.reshape(-1)
+            mapped = groups[quads]
+            extra = mapped[mapped[:, 2] != mapped[:, 3]]
+            tris = np.concatenate((mapped[:, :3], extra[:, [0, 2, 3]]))
+            a, b, c = tris.T
+            tris = tris[(a != b) & (a != c) & (b != c)]
+            if len(tris) > 0 and len(unique) < len(verts) * 0.9:
+                weights = np.bincount(groups)
+
+                def mean(data, groups=groups, weights=weights):
+                    return np.stack(
+                        [np.bincount(groups, weights=v) / weights for v in data.T],
+                        axis=1,
+                    )
+
+                pts = mean(verts)
+                # Keep the source bounding box and the normalized camera scale.
+                span = pts.max(axis=0) - pts.min(axis=0)
+                if np.all((span > 0) | (extent == 0)):
+                    verts = lo + (pts - pts.min(axis=0)) * extent / np.where(
+                        span == 0, 1, span
+                    )
+                    if len(ns):
+                        ns = mean(ns)
+                        ns /= np.maximum(
+                            np.linalg.norm(ns, axis=1, keepdims=True), 1e-8
+                        )
+                    offset = len(vertices)
+                    vertices.extend(verts.tolist())
+                    normals.extend(ns.tolist())
+                    faces.extend((tris + offset).tolist())
+                    continue
+        offset = len(vertices)
+        vertices.extend(verts.tolist())
+        normals.extend(ns.tolist())
+        faces.extend(
+            tuple(int(v) + offset for v in (q[:3] if q[2] == q[3] else q))
+            for q in quads
+        )
+    return vertices, faces, normals
+
+
+def import_scene(out, bpy, scene, material, *, preview=False):
     report = json.loads((Path(out) / "rhino.json").read_text(encoding="utf8"))
+    raw = sum(nf // 4 for p in report["parts"] for _, nf, _ in p["chunks"])
+    simplify = preview and raw > 1_500_000
+    report["source_faces"] = raw
+    report["preview_reduced"] = simplify
+    report["mesh_faces"] = 0
     colors = {}
     with (Path(out) / "rhino.bin").open("rb") as stream:
         for part in report["parts"]:
-            verts, faces, normals = read_geometry(stream, part.pop("chunks"))
+            reader = proxy_geometry if simplify else read_geometry
+            verts, faces, normals = reader(stream, part.pop("chunks"))
+            report["mesh_faces"] += len(faces)
             mesh = bpy.data.meshes.new(part["name"])
             mesh.from_pydata(verts, [], faces)
             mesh.update()

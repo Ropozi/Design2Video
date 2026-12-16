@@ -1,9 +1,11 @@
 import copy
+import hashlib
 import http.client
 import queue
 import tempfile
 import threading
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -64,6 +66,26 @@ class StudioTests(unittest.TestCase):
             server.upload("glb", b"invalid")
         with self.assertRaises(ValueError):
             server.upload("zip", b"invalid")
+
+    def test_stream_rhino(self):
+        content = b"3D Geometry File Format" + bytes(90)
+        with (
+            patch.object(server, "BLOCK_SIZE", 8),
+            patch.object(server, "preview") as preview,
+        ):
+            stream = BytesIO(content)
+            item = server.receive_rhino(stream, len(content))
+            preview.assert_called_once_with(item["key"])
+            self.assertEqual(item["key"], hashlib.sha256(content).hexdigest()[:32])
+            self.assertEqual(Path(server.source(item["key"])).read_bytes(), content)
+            self.assertEqual(server.receive_rhino(BytesIO(content), len(content)), item)
+
+    def test_incomplete_rhino(self):
+        with self.assertRaises(ValueError):
+            server.receive_rhino(BytesIO(b"truncated"), 100)
+        with self.assertRaises(ValueError):
+            server.receive_rhino(BytesIO(), server.RHINO_LIMIT + 1)
+        self.assertEqual(list((self.home / "models").iterdir()), [])
 
     def test_auto_plan_by_part(self):
         info = {

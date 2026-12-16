@@ -337,6 +337,7 @@ async function loadMesh() {
     const data = await api("preview", { key });
     if (project.model !== key) return;
     parts = data.parts.map((p) => p.object);
+    if (data.preview_reduced) toast("已启用轻量预览 · 正式渲染保留完整网格");
     modelHeight = (data.dimensions[2] * 2) / Math.max(...data.dimensions);
     if (!view)
       view = makeView(
@@ -1030,7 +1031,7 @@ async function projectMenu() {
     "项目管理",
     `<label class="row">项目名称<input maxlength="70" id="rename" value="${html(project.name)}"></label>
  <div class="inline wrap">${btn("Plus", "新建项目", "new", "border") + btn("Copy", "另存副本", "cloneProject", "border") + btn("Save", "保存", "rename", "border")}</div>
- <div class="inline wrap" style="margin:14px 0 20px">${btn("FileDown", "下载工程 JSON", "down", "border") + btn("FileUp", "打开工程 JSON", "up", "border")}</div>
+ <div class="inline wrap" style="margin:14px 0 20px">${btn("FileDown", "下载工程 JSON", "down", "border") + btn("FileUp", "打开工程或模型", "up", "border")}</div>
  <h3 style="margin-bottom:10px">本机项目</h3>
  ${info.projects.map((item) => `<div class="dlgitem"><div class="row"><b class="ellipsis">${html(item.name)}</b>${item.id === id ? "<em>当前</em>" : btn("FolderOpen", "打开", "open:" + item.id)}</div><small>${new Date(item.time * 1000).toLocaleString()}</small></div>`).join("")}
  <p class="note" style="overflow-wrap:anywhere">本机目录 · ${html(info.location)}<br>导入模型保存在本机，工程 JSON 通过编号引用它。换电脑后需先导入同一模型。</p><div class="dialogActions"><button class="border" data-action="quit">退出本地工作台</button></div>`,
@@ -1073,7 +1074,7 @@ function importModel() {
   openDialog(
     "import",
     "导入三维模型",
-    `<p class="note">支持自包含 GLB、无外部材质库的 OBJ、带渲染网格的 Rhino 3DM。单文件不超过 150 MB。仅导入可信模型。</p><button class="border" id="drop" style="width:100%;height:120px;margin:16px 0;border-style:dashed" data-action="choose">${icon("Upload")}选择或拖入模型</button><p class="note">导入会新建项目，当前工程自动保留。模型仅发送到本机服务。</p>`,
+    `<p class="note">支持自包含 GLB、无外部材质库的 OBJ、带渲染网格的 Rhino 3DM。3DM 上限 2 GiB，GLB / OBJ 上限 150 MiB。仅导入可信模型。</p><button class="border" id="drop" style="width:100%;height:120px;margin:16px 0;border-style:dashed" data-action="choose">${icon("Upload")}选择或拖入模型</button><p class="note">导入会新建项目，当前工程自动保留。模型仅发送到本机服务。</p>`,
   );
   $("drop").ondragover = (e) => e.preventDefault();
   $("drop").ondrop = (e) => {
@@ -1082,18 +1083,53 @@ function importModel() {
   };
 }
 $("import").onclick = importModel;
+function transmit(file, ext) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/import/" + ext);
+    xhr.setRequestHeader("X-Studio", token);
+    xhr.responseType = "json";
+    xhr.upload.onprogress = (e) => {
+      const meter = $("uploadMeter"),
+        msg = $("uploadStatus");
+      if (!meter || !msg) return;
+      const percent = Math.min(100, Math.floor((e.loaded * 100) / file.size));
+      meter.value = percent;
+      msg.textContent = "正在写入本机缓存 · " + percent + "%";
+    };
+    xhr.upload.onload = () => {
+      const meter = $("uploadMeter"),
+        msg = $("uploadStatus");
+      if (meter && msg) {
+        meter.removeAttribute("value");
+        msg.textContent = "正在解析零件并生成预览，大模型需要一些时间…";
+      }
+    };
+    xhr.onload = () =>
+      xhr.status === 200 && xhr.response?.key
+        ? resolve(xhr.response)
+        : reject(
+            Error(xhr.response?.error || "无法读取模型，请检查本机服务。"),
+          );
+    xhr.onerror = () => reject(Error("模型传输中断，请检查本机服务并重试。"));
+    xhr.send(file);
+  });
+}
 async function upload(file) {
   if (!file) return;
   const ext = file.name.split(".").pop().toLowerCase();
-  if (!["glb", "obj", "3dm"].includes(ext) || file.size > 150 * 1024 * 1024)
-    return toast("请选择 150 MB 以内的 GLB、OBJ 或 3DM");
+  if (!["glb", "obj", "3dm"].includes(ext))
+    return toast("请选择 .3dm、.glb 或 .obj 文件");
+  const limit = ext === "3dm" ? 2048 : 150;
+  if (!file.size || file.size > limit * 1024 ** 2)
+    return toast("文件为空或超出 " + limit + " MiB 上限");
   openDialog(
     "loading",
     "正在导入",
-    `<p class="note">${html(file.name)}<br>Blender 正在转换网格与读取零件名称…</p>`,
+    `<p class="note">${html(file.name)} · ${(file.size / 1024 ** 2).toFixed(1)} MiB</p><progress id="uploadMeter" max="100" value="0"></progress><p class="note" id="uploadStatus">正在写入本机缓存…</p>`,
   );
   try {
-    const data = await api("import/" + ext, file);
+    const data = await transmit(file, ext);
     if (dialog === "loading")
       await newProject(
         data.key,
@@ -1114,6 +1150,7 @@ $("projectFile").onchange = async (e) => {
   e.target.value = "";
   if (!f) return;
   try {
+    if (/\.(3dm|obj|glb)$/i.test(f.name)) return upload(f);
     const p = JSON.parse(await f.text());
     await api("check", p);
     await persist(true);
@@ -1371,7 +1408,10 @@ $("engine").textContent = missing.length
   : "Blender Cycles  ·  就绪";
 $("engine").classList.toggle("error", !!missing.length);
 renderJobs = status.jobs;
-const last = localStorage.getItem("d2v");
+const previous = localStorage.getItem("d2v");
+const last = status.projects.some((p) => p.id === previous)
+  ? previous
+  : status.projects[0]?.id;
 let saved =
   last && status.projects.some((p) => p.id === last)
     ? await api("project/" + last)

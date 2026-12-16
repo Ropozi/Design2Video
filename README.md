@@ -4,11 +4,15 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.9.0/Design2Video-Studio-Windows-x64.zip) · [v0.9.0 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.9.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.9.1/Design2Video-Studio-0.9.1-Windows-x64.zip) · [v0.9.1 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.9.1) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
 ![Design2Video Studio 主界面，左侧分镜，中间成片和三维视图，右侧相机参数，下方镜头时间轴](docs/studio.png)
 
-## v0.9.0 · 可视化工作台
+## v0.9.1 · 可视化工作台
+
+**3DM 大文件导入修复**　支持从「导入模型」或「打开工程或模型」选择 Rhino 文件。3DM 上限提升至 2 GiB，按 4 MiB 分块写入本机缓存，并显示传输进度。超过 150 万个网格面时，实时预览使用简化网格，正式渲染仍读取完整源网格。GLB 和 OBJ 的上限仍为 150 MiB。实际可用规模取决于文件中的渲染网格和电脑资源。
+
+升级前请等待旧版渲染任务完成，点击项目名并选择「退出本地工作台」，再启动新版。仅关闭浏览器标签页会保留旧版服务。
 
 **Windows 用户**可下载并完整解压便携包，双击 Design2Video Studio.exe。工作台在本机浏览器中运行，静态资源、Python 和模型读取依赖随包提供。界面为中文。需要支持 WebGL 2 的桌面浏览器。三维预处理和正式渲染需要本机 Blender 5.1，MP4 导出还需要带 libx264 的 FFmpeg 和 FFprobe。
 
@@ -428,7 +432,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.9.0 支持静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.9.1 支持静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 
