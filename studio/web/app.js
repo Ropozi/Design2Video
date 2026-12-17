@@ -1,3 +1,4 @@
+import { assemblyDialog } from "./assembly.js";
 import { icons } from "./icons.js";
 import { makeView } from "./view.js";
 const $ = (id) => document.getElementById(id);
@@ -321,7 +322,12 @@ new ResizeObserver(() => {
 }).observe($("stage"));
 function renderMesh() {
   if (!view || loaded !== project.model || mode !== "mesh") return;
-  view.render(project, shot(), local());
+  const count = Math.round(duration(shot()) * project.fps);
+  view.render(
+    project,
+    shot(),
+    shot().assembly ? (frame() - 1) / (count - 1) : local(),
+  );
 }
 function busy() {
   $("busy").hidden = mode === "video" || loaded === project.model;
@@ -642,6 +648,31 @@ function timeline() {
         1,
         14,
       );
+      if (s.assembly) {
+        const plan = s.assembly;
+        return `<div class="clip ${index === n ? "selected" : ""}" draggable="true" data-shot="${n}" style="flex:${duration(s)}">
+          <b>${pad(n + 1)}　${html(s.name)}<span>${duration(s).toFixed(1)}s</span></b>
+          <div class="beats">${plan.order
+            .map((id, k) => {
+              const tr = plan.tracks[id];
+              const label =
+                {
+                  foot: "底座",
+                  body: "网罩",
+                  deck: "顶部控制面板",
+                  knob: "旋钮",
+                  handle: "提带",
+                  Base: "底座",
+                  Circuit: "电路板",
+                  Body: "上壳",
+                  Dial: "旋钮总成",
+                  Key: "橙色按键",
+                  "Key.001": "黑色按键",
+                }[id] || tr.members[0];
+              return `<span title="${html(label)}" style="left:${(100 * tr.start) / plan.frames}%;width:${(100 * tr.keys.length) / plan.frames}%">${pad(k + 1)}　${html(label)}</span>`;
+            })
+            .join("")}</div></div>`;
+      }
       return `<div class="clip ${index === n ? "selected" : ""}" draggable="true" data-shot="${n}" style="flex:${duration(s)}" title="${html(s.name)}"><b>${pad(n + 1)}　${html(s.name)}<span>${duration(s).toFixed(1)}s</span></b><div class="filmstrip">${Array.from({ length: count }, (_, j) => thumb(s, (j + 0.5) / count)).join("")}</div></div>`;
     })
     .join("");
@@ -801,7 +832,7 @@ function inspector() {
     ["light", "Sun", "灯光"],
     ["title", "PenLine", "文字"],
   ];
-  let content = `<div class="block"><label class="row"><span>镜头名称</span><input maxlength="50" id="shotName" value="${html(s.name)}"></label><div class="row"><span>时长</span>${numeric("seconds", s.seconds, 0.25, 60, 0.25, "s")}</div></div>
+  let content = `<div class="block"><label class="row"><span>镜头名称</span><input maxlength="50" id="shotName" value="${html(s.name)}"></label><div class="row"><span>时长</span>${numeric("seconds", s.seconds, s.assembly ? (s.assembly.order.length * 5 + 2) / project.fps : 0.25, s.assembly ? 1500 : 60, 0.25, "s")}</div></div>
  <div id="insTabs" class="tabs">${buttons.map(([k, ic, t]) => btn(ic, t, k, active(tab, k))).join("")}</div>`;
   if (tab === "camera") {
     content += `<div class="block"><div class="seg" id="ends">${btn("", "起始帧", "from", active(end, 0))}${btn("", "结束帧", "to", active(end, 1))}</div>
@@ -995,7 +1026,11 @@ function scheduleThumb() {
     thumbSignatures[pending.id] = key(pending);
     renderMesh();
     for (const el of document.querySelectorAll("[data-shot]")) {
-      if (project.shots[+el.dataset.shot]?.id !== pending.id) continue;
+      if (
+        project.shots[+el.dataset.shot]?.id !== pending.id ||
+        el.querySelector(".beats")
+      )
+        continue;
       const target =
         el.querySelector(".filmstrip") || el.querySelector(".thumb");
       const number = target.querySelector("small")?.outerHTML || "";
@@ -1038,6 +1073,34 @@ async function projectMenu() {
   );
 }
 $("project").onclick = projectMenu;
+$("assembly").onclick = () =>
+  assemblyDialog({
+    api,
+    openDialog,
+    endBtns,
+    project,
+    html,
+    icon,
+    toast,
+    apply(shots) {
+      change(() => {
+        project.shots = shots;
+        index = 0;
+        time = 0;
+        lib = "shots";
+        tab = "camera";
+        end = 0;
+        part = null;
+        view?.reset();
+        view?.highlight(null);
+        thumbs = {};
+        thumbSignatures = {};
+        for (const s of shots) backup[s.id] = copy(s);
+      });
+      persist(true);
+      toast("自组装已生成，可拖动时间轴检查落位");
+    },
+  });
 $("direct").onclick = () =>
   openDialog(
     "direct",

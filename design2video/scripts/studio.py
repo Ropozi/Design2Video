@@ -9,6 +9,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assembly
 import atelier
 import cinema
 import finishes
@@ -212,6 +213,12 @@ def import_model():
         "dimensions": list(hi - lo),
         "objects": [o.name for o in scene.objects if o != root],
     }
+    if (
+        job.get("web_preview")
+        or job["mode"] == "inspect"
+        or any("assembly" in s for s in job["shots"])
+    ):
+        assembly.record({o.name: o for o in scene.objects if o != root}, info)
     (out / "model.json").write_text(
         json.dumps(info, ensure_ascii=False, indent=2), encoding="utf8"
     )
@@ -318,6 +325,8 @@ for shot in job["shots"]:
             shot.get("sweep", 0),
         )
     )
+    if shot.get("worktop") and rig:
+        cinema.worktop(rig[0], material)
     scene.frame_start, scene.frame_end = 1, shot["frames"]
     bpy.context.view_layer.update()
     cut = (
@@ -334,6 +343,16 @@ for shot in job["shots"]:
     )
     folder = out / shot["id"]
     folder.mkdir(exist_ok=True)
+    motion = (
+        assembly.Rig(
+            scene,
+            objects,
+            shot["assembly"],
+            json.loads((out / "model.json").read_text(encoding="utf8")),
+        )
+        if "assembly" in shot
+        else None
+    )
     offsets = {}
     aim = (
         semantics.center(shot["focus"], groups, bounds)
@@ -379,6 +398,8 @@ for shot in job["shots"]:
         else:
             cinema.animate_strip(strip, t, frame)
         direction, right, distance, span = cinema.camera(cam, shot, aspect, at, frame)
+        if motion:
+            motion.key(frame, scene.frame_end)
         if cut:
             cut.key(frame, t)
         if lineup:
@@ -403,6 +424,8 @@ for shot in job["shots"]:
         for obj, (base, delta) in offsets.items():
             obj.location = base + delta * at("spread", 0)
             obj.keyframe_insert("location", frame=frame)
+    if motion:
+        motion.verify(scene, folder)
     scene.render.filepath = str(folder / "f_")
     scene.frame_set(1)
     bpy.ops.file.pack_all()
@@ -435,6 +458,8 @@ for shot in job["shots"]:
                 encoding="utf8",
             )
             pending.replace(folder / "complete.json")
+    if motion:
+        motion.close()
     if cut:
         cut.close()
     if lineup:

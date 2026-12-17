@@ -17,8 +17,9 @@ if (Path(__file__).parent / "_deps").is_dir():
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 if __package__:
-    from . import editorial, graphics, pitch, spatial
+    from . import assembly, editorial, graphics, pitch, spatial
 else:
+    import assembly
     import editorial
     import graphics
     import pitch
@@ -261,6 +262,7 @@ def load(path, *, planning=False):
         check(2 <= shot["frames"] <= 1048574, f"{name}: need at least 2 frames")
         validate_look(shot)
         graphics.validate(shot)
+        assembly.validate(shot)
         pitch.validate(data, shot, path.parent, validate_look)
         for key in (
             "pitch",

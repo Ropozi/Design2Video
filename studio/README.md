@@ -1,4 +1,6 @@
-# Design2Video Studio 0.9.1
+# Design2Video Studio
+
+v0.9.2 新增[散件自组装](ASSEMBLY.md)。在「模型」中选 Dial 桌面旋钮，点击「生成散件自组装」即可试用。升级前先从项目菜单退出正在运行的旧版服务，避免浏览器再次连接旧版。
 
 ### Windows x64 便携版
 

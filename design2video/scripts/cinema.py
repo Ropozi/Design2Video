@@ -299,3 +299,29 @@ def camera(cam, shot, aspect, at, frame):
     )
     right = Vector((math.cos(a), math.sin(a), 0))
     return direction, right, distance, span
+
+
+def worktop(plane, make):
+    """Subtle maple grain in object coordinates on the 1200-unit studio floor."""
+    mat = make("Maple bench", (0.4, 0.31, 0.23), 0, 0.55)
+    tree = mat.node_tree
+    bsdf = tree.nodes.get("Principled BSDF")
+    tex = tree.nodes.new("ShaderNodeTexCoord")
+    scale = tree.nodes.new("ShaderNodeVectorMath")
+    scale.operation = "MULTIPLY"
+    scale.inputs[1].default_value = (0.31, 9, 1)
+    noise = tree.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 1.9
+    noise.inputs["Detail"].default_value = 5
+    noise.inputs["Distortion"].default_value = 0.23
+    ramp = tree.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (0.265, 0.164, 0.093, 1)
+    ramp.color_ramp.elements[1].color = (0.63, 0.46, 0.29, 1)
+    for i, node in enumerate([tex, scale, noise, ramp]):
+        node.location = (-1200 + 245 * i, 160)
+    tree.links.new(tex.outputs["Object"], scale.inputs[0])
+    tree.links.new(scale.outputs[0], noise.inputs["Vector"])
+    tree.links.new(noise.outputs[0], ramp.inputs[0])
+    tree.links.new(ramp.outputs[0], bsdf.inputs["Base Color"])
+    plane.data.materials.clear()
+    plane.data.materials.append(mat)

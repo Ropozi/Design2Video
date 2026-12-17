@@ -1154,3 +1154,58 @@ progress {
 .shot.selected .thumb svg {
   color: var(--key);
 }
+#assembly {
+  margin: 8px 13px 3px;
+  min-height: 36px;
+  border-color: #556643;
+  color: var(--key);
+  background: #2b3426;
+}
+#assembly:hover {
+  background: #39482f;
+}
+#assemblyRows {
+  max-height: 38vh;
+  overflow: auto;
+  margin-bottom: 14px;
+  border-block: 1px solid #3b4045;
+}
+.assemblyRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 16px 24px minmax(60px, 1fr) 127px 30px 30px;
+  gap: 4px;
+  padding: 7px 1px;
+  cursor: grab;
+}
+.assemblyRow.over {
+  background: #39462f;
+  box-shadow: inset 0 2px var(--key);
+}
+.assemblyRow > svg {
+  color: #858c93;
+}
+.assemblyRow select {
+  width: 100% !important;
+  font-size: 12px;
+  padding: 5px 6px;
+}
+.beats {
+  height: calc(100% - 24px);
+  position: relative;
+  background: #222a24;
+}
+.beats span {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 4px;
+  background: #384839;
+  color: #d7f1af;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 0 3px;
+}

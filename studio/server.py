@@ -27,6 +27,7 @@ FROZEN = bool(getattr(sys, "frozen", False))
 ROOT = Path(sys._MEIPASS) if FROZEN else Path(__file__).resolve().parents[1]
 WEB = ROOT / "studio" / "web"
 sys.path.insert(0, str(WEB.parents[1] / "design2video" / "scripts"))
+import assembly
 import d2v
 import director
 
@@ -72,6 +73,8 @@ KEYS = {
     "materials",
 }
 SHOT = {
+    "assembly",
+    "worktop",
     "id",
     "name",
     "seconds",
@@ -131,7 +134,11 @@ def preview(key):
     folder.mkdir(parents=True, exist_ok=True)
     with PREVIEW:
         marker = folder / "ready.json"
-        if not marker.is_file() or not (folder / "preview.glb").is_file():
+        if (
+            not marker.is_file()
+            or not (folder / "preview.glb").is_file()
+            or read(marker).get("schema") != 2
+        ):
             try:
                 d2v.render(
                     {
@@ -167,7 +174,7 @@ def preview(key):
                     ) from exc
                 raise ValueError("Blender 无法读取模型，检查文件和网格。") from exc
             require((folder / "preview.glb").stat().st_size > 32, "预览模型为空")
-            write(marker, {"key": key})
+            write(marker, {"key": key, "schema": 2})
             (folder / "rhino.bin").unlink(missing_ok=True)
         return read(folder / "model.json")
 
@@ -458,7 +465,32 @@ def auto_plan(body):
     return shots
 
 
+def assembly_plan(body):
+    key = body["model"]
+    info = preview(key)
+    parts = assembly.groups(info, key)
+    if body.get("inspect"):
+        return [
+            {"id": k, "name": g["label"], "count": len(g["members"])}
+            for k, g in parts.items()
+        ]
+    fps = body["fps"]
+    require(type(fps) is int and 1 <= fps <= 60, "帧率无效")
+    return assembly.generate(
+        info,
+        key,
+        fps,
+        body["seconds"],
+        body.get("base"),
+        body.get("order"),
+        body.get("directions"),
+        body.get("aspect", 16 / 9),
+    )
+
+
 def dispatch(route, body):
+    if route == "/api/assembly":
+        return assembly_plan(body)
     if route == "/api/direct":
         return auto_plan(body)
     if route == "/api/quit":

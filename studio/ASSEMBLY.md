@@ -1,0 +1,47 @@
+# Design2Video Studio v0.9.2 · 散件自组装
+
+## Windows 便携版
+
+解压完整便携包，双击 Design2Video Studio.exe。操作步骤见下方第 1–4 步。保留 _internal 文件夹。内置项目位于 `_internal/design2video/assets/assembly.json`。工作台需要本机 Blender 5.1、FFmpeg 和 FFprobe。旧版用户请先在旧版项目菜单选择「退出本地工作台」。
+
+## 从源码复现
+
+在仓库根目录打开 PowerShell。配置好环境后双击 `studio\start-assembly.cmd`。脚本使用独立端口 18792 和独立工程目录 `build\studio-092`，不会覆盖已安装的工作台。关闭浏览器标签页不会结束服务，可在项目菜单点「退出本地工作台」。
+
+首次在其他电脑运行时使用 Python 3.11，安装 Blender 5.1、FFmpeg 和 FFprobe。将后两者放到 PATH。以下前三行仅在缺少环境时执行。
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe design2video\scripts\d2v.py doctor
+.\studio\start-assembly.cmd
+```
+
+1. 在左侧「模型」选择 Dial 桌面旋钮。等模型载入，点「生成散件自组装」。
+2. 选择底座并保留 9 秒。按行拖动或用上下箭头调整装配顺序。选择的是**最后进件的运动方向**，包括从上向下和四个水平方向。应用会用装配与整机展示两个镜头替换时间轴。可以撤销。
+3. 在「实时 3D」拖动时间轴上方标尺逐拍查看。默认顺序为电路板、上壳、橙键、黑键、旋钮。再次打开面板，把橙键拖到黑键后面，将橙键改为从右向左。点「应用装配顺序」。
+4. 等顶栏显示「已保存」再刷新。用 24 fps 在第 100 帧对照，默认应为橙键已安装，换序后应为黑键已安装。点「导出视频」选择 24 fps，加入队列，在「渲染队列」查看和保存结果。成片无声。
+5. 可以直接从项目菜单打开仓库中的 `design2video\assets\assembly.json`。本文的样片参数是 1920×1080、24 fps、18 采样，装配 168 帧，收尾 48 帧。独立渲染命令如下。
+
+```powershell
+.\.venv\Scripts\python.exe design2video\scripts\d2v.py render design2video\assets\assembly.json -o build\assembly-repro
+```
+
+成片在 `build\assembly-repro\render\film.mp4`。该目录包含 model.json、逐镜 scene.blend 和装配终点误差 assembly/alignment.json。按需用 --resume 复用相同参数的已完成镜头。
+
+## 动作和限制
+
+- Studio 后端从 inspect / web_preview 得到归一化的原始世界矩阵、局部矩阵、父级和稳定标识。Rhino 用对象 GUID，其他模型取导入场景中的唯一网格名。请保留原模型及名称。替换源文件或改变层级后重新生成。单网格将提示「需要分件模型」。
+- 导入模型以可见网格作为刚性件。内置 Dial 和 Orris 按功能收组。Dial 默认底座使用专门编排的桌面机位与散件位置。其他布局按零件尺寸、确定性朝向和旋转后的占地范围避让，并给中央装配区留空。固定件始终保持原位。选用原来就在地面的零件做底座。
+- 自组装数据放在镜头的 assembly 字段，包含底座、成员、顺序、方向、起始采样点和逐拍关键帧。每行记录相对原始装配位姿的世界变换 [dx, dy, dz, yaw°]。旋转轴为 Z，最后一行恒为零。Studio 和 Blender 按同一时间索引取样。改顺序请用面板重新生成，不要只修改 order 数组。
+- Blender 临时把每个网格绑定到一条运动轨道，保留原父级变换，镜头结束后恢复。WebGL 预览从原始世界矩阵独立应用同一增量。材质、阴影和桌面纹理以 Blender 为准。默认每拍留出停顿，极低帧率下可见的停顿会减少。
+- 没有切割输入几何，也没有物理求解。初始布局仅近似避让。运动路径、侧向进件和原模型可能存在穿插。默认顺序仅为展示建议，未验证可制造性或无碰撞。爆炸镜头仍沿用原有 parts 和 spread 路径。
+
+## 验证
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+& "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b --factory-startup --disable-autoexec --python-exit-code 1 -P tests\manual\verify_assembly.py -- design2video\assets\assembly.json build\assembly-repro\render
+```
+
+第二条在已渲染的双镜头工程上逐帧比对位姿并写 verification.json。可追加独立 inspect/model.json 作为参考。浏览器集成测试需 Playwright 和 Chromium，可通过 D2V_CHROMIUM 指定本机 Chromium 路径。设置 D2V_STUDIO_EXE 可对指定的便携程序进行测试。执行 `python tests/manual/assembly_studio.py` 会在临时目录启动隔离服务并真实渲染短片，输出路径见第一行。

@@ -4,11 +4,21 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.9.1/Design2Video-Studio-0.9.1-Windows-x64.zip) · [v0.9.1 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.9.1) · [工作台手册](studio/README.md) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.9.2/Design2Video-Studio-0.9.2-Windows-x64.zip) · [v0.9.2 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.9.2) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
 ![Design2Video Studio 主界面，左侧分镜，中间成片和三维视图，右侧相机参数，下方镜头时间轴](docs/studio.png)
 
-## v0.9.1 · 可视化工作台
+## v0.9.2 · 散件自组装
+
+[观看 9 秒 Dial 样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.9.2/Dial-Assembly.mp4) · [装配操作与验证](studio/ASSEMBLY.md) · [可编辑工程](design2video/assets/assembly.json)
+
+![Dial 桌面散放、依次落位与整机展示的实渲抽帧](docs/assembly.jpg)
+
+在「模型」中选择 Dial，点击「生成散件自组装」。固定底座后可拖动排序，逐件选择最后的进件方向，再设置总时长。应用会替换当前分镜，可撤销。内置样片先用 7 秒依次装入电路板、上壳、两个按键和旋钮，然后切至 2 秒低机位特写。
+
+Studio 预览和 Blender 共用保存到工程的关键帧。终点回到原模型位姿，导入文件保持不变。请使用分件模型。默认顺序只用于演示，未验证装配工艺或碰撞。已有爆炸动画仍使用原有流程。
+
+## 可视化工作台
 
 **3DM 大文件导入修复**　支持从「导入模型」或「打开工程或模型」选择 Rhino 文件。3DM 上限提升至 2 GiB，按 4 MiB 分块写入本机缓存，并显示传输进度。超过 150 万个网格面时，实时预览使用简化网格，正式渲染仍读取完整源网格。GLB 和 OBJ 的上限仍为 150 MiB。实际可用规模取决于文件中的渲染网格和电脑资源。
 
@@ -432,7 +442,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.9.1 支持静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.9.2 支持静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 

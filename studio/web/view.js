@@ -100,6 +100,37 @@ export function makeView(canvas, onPick, onOrbit) {
     helper,
     lastPaint;
   const meshes = [];
+  const bindings = new WeakMap();
+  let applied = null;
+  function assemble(plan, t) {
+    if (!plan && !applied) return;
+    let byName = bindings.get(plan);
+    if (plan && !byName) {
+      byName = new Map();
+      for (const id of plan.order) {
+        const track = plan.tracks[id];
+        for (const member of track.members) byName.set(member, track);
+      }
+      bindings.set(plan, byName);
+    }
+    const tick = plan ? Math.round(t * (plan.frames - 1)) : 0;
+    if (applied?.plan === plan && applied?.tick === tick) return;
+    for (const obj of meshes) {
+      const track = byName?.get(obj.userData.studioPart);
+      if (track) {
+        const [dx, dy, dz, yaw] =
+          track.keys[clip(tick - track.start, 0, track.keys.length - 1)];
+        obj.matrix
+          .makeRotationY(rad(yaw))
+          .setPosition(dx, dz, -dy)
+          .multiply(obj.rest);
+      } else obj.matrix.copy(obj.rest);
+      obj.matrixWorldNeedsUpdate = true;
+    }
+    model.updateMatrixWorld(true);
+    helper?.update();
+    applied = plan ? { plan, tick } : null;
+  }
   const draw = () => renderer.render(scene, camera);
   function paint(project, shot) {
     const rules = { ...project.materials, ...shot.materials };
@@ -179,6 +210,8 @@ export function makeView(canvas, onPick, onOrbit) {
     fill.color.setHex(style === "nocturne" ? 0xffb77a : 0xffffff);
     strip.position.set(-5 + 10 * pose.time, 4.6, -2.4);
     strip.intensity = pose.sweep / 640;
+    assemble(shot.assembly, t);
+    if (shot.worktop) scene.background.setHex(0xc4a685);
     paint(project, shot);
     draw();
   }
@@ -205,10 +238,19 @@ export function makeView(canvas, onPick, onOrbit) {
         obj.base = obj.material;
         obj.castShadow = true;
         obj.receiveShadow = true;
-        obj.userData.studioPart ??= obj.name;
+        obj.userData.studioPart ??= obj.parent?.userData.studioPart || obj.name;
         meshes.push(obj);
       }
     });
+    // Use a flat preview hierarchy so each mesh gets exactly one world delta.
+    model.updateMatrixWorld(true);
+    for (const mesh of meshes) mesh.rest = mesh.matrixWorld.clone();
+    for (const mesh of meshes) {
+      model.add(mesh);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(mesh.rest);
+    }
+    applied = null;
     const box = new T.Box3().setFromObject(model);
     height = (box.max.y + box.min.y) / 2;
     orbit = null;
@@ -294,7 +336,7 @@ export function makeView(canvas, onPick, onOrbit) {
       if (helper) helper.visible = false;
       const saved = orbit;
       orbit = null;
-      render(project, shot, 0.5, true);
+      render(project, shot, shot.assembly ? 0 : 0.5, true);
       orbit = saved;
       if (helper) helper.visible = true;
       const c = document.createElement("canvas");

@@ -1,6 +1,6 @@
 ---
 name: design2video
-description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, spatial storytelling, residential study and listening room shots, moving controls, KeyShot handoff, 4K posters, HDRI look development, product turntables, 3D callouts, CMF swatches, moving dimensions, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, industrial design competition films, sketch reveals, moving cutaways, ergonomic references, CMF lineups, automatic camera fitting, visual checks and targeted shot repairs in Chinese or English.
+description: Direct industrial product films in Blender and FFmpeg from Rhino 3DM, GLB, glTF or OBJ. Use for Rhino layer and part analysis, spatial storytelling, residential study and listening room shots, moving controls, KeyShot handoff, 4K posters, HDRI look development, product turntables, 3D callouts, CMF swatches, moving dimensions, tabletop self-assembly, numbered exploded assemblies, signal paths, Chinese subtitles, studio lighting and material variants, industrial design competition films, sketch reveals, moving cutaways, ergonomic references, CMF lineups, automatic camera fitting, visual checks and targeted shot repairs in Chinese or English.
 ---
 
 # Design2Video
@@ -10,6 +10,10 @@ Work in the user's project directory. Resolve `scripts/d2v.py` relative to this 
 ## Visual Studio editor
 
 For interactive editing, the companion Design2Video Studio Windows app or the repository's studio/server.py opens a local browser workbench. The skill-only ZIP contains the CLI, not the companion interface. Use the web editor for basic single-product projects, camera endpoints, shot timing, named-part materials, lighting, preview boards, cover images and MP4 exports. It uses a simplified WebGL scene for interaction and Blender for output. The Studio JSON stores a local model key. To continue editing in the CLI, resolve the original model in the Studio data folder or ask for it, work on a copy, and change model to the actual path. Do not load advanced CLI templates into the Studio importer.
+
+## Tabletop assembly
+
+For parts starting on a table, use Studio's assembly dialog or render [the Dial example](assets/assembly.json). Keep a fixed base and review the first, in-flight, seated and final frames. Studio saves the sampled rigid deltas, order and approach directions on the assembly shot. Reorder with the dialog so timing and keys stay consistent. For custom static models use the inspected mesh hierarchy and assembly.generate. Require separate meshes, preserve the source and check assembly/alignment.json. Do not describe the default sequence as collision-free or manufacturable. Keep the existing parts/spread workflow for exploded views.
 
 ## Direct
 

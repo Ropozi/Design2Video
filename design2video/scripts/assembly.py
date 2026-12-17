@@ -1,0 +1,484 @@
+"""Tabletop assembly. Each pose is a world-space delta from the untouched source."""
+
+import hashlib
+import json
+import math
+import random
+from itertools import pairwise
+
+DIRECTIONS = {
+    "-Z": (0, 0, -1),
+    "+X": (1, 0, 0),
+    "-X": (-1, 0, 0),
+    "+Y": (0, 1, 0),
+    "-Y": (0, -1, 0),
+}
+IDENTITY = [0, 0, 0, 0]
+DIAL = {
+    "Base": ("底座", None),
+    "Circuit": ("电路板", (-4.38, 0.42, 74)),
+    "Body": ("上壳", (4.48, 0.25, -68)),
+    "Key": ("橙色按键", (0.45, -2.67, -21)),
+    "Key.001": ("黑色按键", (2.01, -2.32, 32)),
+    "Dial": ("旋钮总成", (-1.51, -2.76, 133)),
+}
+
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def groups(info, model):
+    parts = [p for p in info["parts"] if not p.get("hidden")]
+    check(len(parts) > 1, "需要分件模型")
+    result = {}
+    for p in parts:
+        name = p["object"]
+        if model == "demo":
+            key = {
+                "Inset": "Key",
+                "Inset.001": "Key.001",
+                "Key": "Key",
+                "Key.001": "Key.001",
+            }.get(name, p["parent"])
+            title = DIAL[key][0]
+        elif model == "orris":
+            short = name.split(".")[0]
+            if short in {"Foot", "Plinth", "Lower seam"}:
+                key, title = "foot", "底座"
+            elif short in {"Grille", "Waveform"}:
+                key, title = "body", "网罩"
+            elif short in {"Carry strap", "Thread", "Rivet"}:
+                key, title = "handle", "提带"
+            elif p["parent"] == "Knob assembly":
+                key, title = "knob", "旋钮"
+            else:
+                key, title = "deck", "顶部控制面板"
+        else:
+            key = p["uid"]
+            title = name
+        g = result.setdefault(
+            key,
+            {
+                "id": key,
+                "label": title,
+                "members": [],
+                "bounds": [[math.inf] * 3, [-math.inf] * 3],
+            },
+        )
+        g["members"].append(name)
+        for i, fn in enumerate((min, max)):
+            g["bounds"][i] = [
+                fn(x, y) for x, y in zip(g["bounds"][i], p["bounds"][i], strict=True)
+            ]
+    check(len(result) > 1, "需要分件模型")
+    if model == "demo":
+        return {key: result[key] for key in DIAL}
+    if model == "orris":
+        return {key: result[key] for key in ("foot", "body", "deck", "knob", "handle")}
+
+    def rank(g):
+        lo, hi = result[g]["bounds"]
+        return (lo[2], -(hi[0] - lo[0]) * (hi[1] - lo[1]), g)
+
+    return {key: result[key] for key in sorted(result, key=rank)}
+
+
+def footprint(g, x, y, yaw):
+    lo, hi = g["bounds"]
+    a = abs(math.cos(math.radians(yaw)))
+    b = abs(math.sin(math.radians(yaw)))
+    w, d = hi[0] - lo[0], hi[1] - lo[1]
+    return x, y, (a * w + b * d) / 2, (b * w + a * d) / 2
+
+
+def scatter(parts, base, dial):
+    # Layout is independent of the installation order. Reserve the center.
+    if dial and base == "Base":
+        return {k: v[1] for k, v in DIAL.items() if k != base}
+
+    def extent(k):
+        return math.dist(*parts[k]["bounds"])
+
+    waiting = sorted((k for k in parts if k != base), key=lambda k: (-extent(k), k))
+    area = sum(max(0.12, extent(k)) ** 2 for k in waiting)
+    radius = max(3, math.sqrt(area) * 0.62)
+    occupied = [(0, 0, 2.04, 2.04)]
+    layout = {}
+    for key in waiting:
+        rng = random.Random(key)
+        yaw = rng.choice([-1, 1]) * rng.uniform(18, 164)
+        span = radius
+        for attempt in range(3000):
+            if attempt and attempt % 80 == 0:
+                span *= 1.18
+            x = rng.uniform(-1.72, 1.72) * span
+            y = rng.uniform(-1, 1) * span
+            box = footprint(parts[key], x, y, yaw)
+            if all(
+                abs(x - u) > box[2] + a + 0.09 or abs(y - v) > box[3] + b + 0.09
+                for u, v, a, b in occupied
+            ):
+                occupied.append(box)
+                layout[key] = (x, y, yaw)
+                break
+        else:
+            raise ValueError("散放区域不足，请减少分件数")
+    return layout
+
+
+def poses(part, start, direction, beat, ceiling):
+    lo, hi = part["bounds"]
+    center = [(a + b) / 2 for a, b in zip(lo, hi, strict=True)]
+    x, y, angle = start
+    axis = DIRECTIONS[direction]
+    align = [-v * 0.48 for v in axis]
+    bottom = part.get("table_z", lo[2])
+    raised = max(0.78, ceiling + 0.2 - bottom)
+    # Relative translation of the pivot, then yaw. The exact rest delta is zero.
+    stages = [
+        (0, [x - center[0], y - center[1], -bottom, angle]),
+        (0.21, [x - center[0], y - center[1], raised * 0.72, angle]),
+        (0.48, [(x - center[0]) * 0.68, (y - center[1]) * 0.68, raised, 0]),
+        (0.68, [align[0], align[1], raised, 0]),
+        (0.81, [*align, 0]),
+        (1, IDENTITY),
+    ]
+    steps = max(6, round(beat * 0.82))
+    keys = []
+    for k in range(steps + 1):
+        u = k / steps
+        for (a, src), (b, dst) in pairwise(stages):
+            if u <= b:
+                f = (u - a) / (b - a)
+                f = 1 - (1 - f) ** 2 if b == 1 else f * f * (3 - 2 * f)
+                dx, dy, dz, r = [v + (z - v) * f for v, z in zip(src, dst, strict=True)]
+                cos, sin = math.cos(math.radians(r)), math.sin(math.radians(r))
+                px, py, _ = center
+                keys.append(
+                    [
+                        round(dx + px * (1 - cos) + py * sin, 7),
+                        round(dy + py * (1 - cos) - px * sin, 7),
+                        round(dz, 7),
+                        round(r, 6),
+                    ]
+                )
+                break
+    keys[-1] = IDENTITY.copy()
+    return keys
+
+
+def fingerprint(info):
+    return hashlib.sha256(
+        json.dumps(
+            [(p["uid"], p["parent"]) for p in info["parts"]], ensure_ascii=False
+        ).encode()
+    ).hexdigest()
+
+
+def generate(
+    info, model, fps, total=9, base=None, order=None, directions=None, aspect=16 / 9
+):
+    check(
+        type(fps) is int
+        and 1 <= fps <= 120
+        and type(aspect) in (int, float)
+        and math.isfinite(aspect)
+        and aspect > 0,
+        "无效帧率或画幅",
+    )
+    parts = groups(info, model)
+    base = base or next(iter(parts))
+    check(isinstance(base, str) and base in parts, "未知底座")
+    order = [k for k in parts if k != base] if order is None else order
+    check(
+        isinstance(order, list)
+        and all(isinstance(k, str) for k in order)
+        and len(order) == len(parts) - 1
+        and set(order) == set(parts) - {base},
+        "装配顺序必须包含每个活动件且不能重复",
+    )
+    check(
+        type(total) in (int, float) and math.isfinite(total) and total > 0,
+        "请输入有效时长",
+    )
+    directions = directions or {}
+    check(
+        isinstance(directions, dict)
+        and set(directions) <= set(parts)
+        and all(isinstance(x, str) and x in DIRECTIONS for x in directions.values()),
+        "进件方向无效",
+    )
+    check(total * fps <= 36000, "总帧数超过 36000，请减少部件数量或降低帧率")
+    hero = round(min(2, total * 0.23) * fps)
+    frames = round(total * fps) - hero
+    lead = round(0.65 * fps)
+    hold = round(0.48 * fps)
+    beat = (frames - lead - hold) // len(order)
+    check(
+        beat >= 10 and hero >= 2,
+        f"时长不足，建议至少 {math.ceil((10 * len(order) + lead + hold) / fps + 2)} 秒",
+    )
+    placements = scatter(parts, base, model == "demo")
+    floor = {p["object"]: p.get("floor", p["bounds"][0][2]) for p in info["parts"]}
+    plan = {
+        "version": 1,
+        "base": base,
+        "signature": fingerprint(info),
+        "frames": frames,
+        "baseMembers": parts[base]["members"],
+        "order": order,
+        "tracks": {},
+    }
+    span = 0
+    ceiling = max(g["bounds"][1][2] for g in parts.values())
+    for i, key in enumerate(order):
+        g = parts[key]
+        g["table_z"] = min(floor[n] for n in g["members"])
+        direction = directions.get(key, "-Z")
+        x, y, w, h = footprint(g, *placements[key])
+        span = max(
+            span,
+            (abs(x) + w) / aspect,
+            abs(y) + h + (g["bounds"][1][2] - g["table_z"]) * 0.45,
+        )
+        plan["tracks"][key] = {
+            "members": g["members"],
+            "direction": direction,
+            "start": lead + i * beat,
+            "keys": poses(g, placements[key], direction, beat, ceiling),
+        }
+    dial = model == "demo" and base == "Base"
+    width = 8.9 * max(1, (16 / 9) / aspect) if dial else max(7, span * 2.4 + 1.5)
+    pitch = 56 if dial else 66
+    return [
+        {
+            "id": "assembly",
+            "name": "桌面散件自组装",
+            "seconds": frames / fps,
+            "assembly": plan,
+            "clean": True,
+            "width": [width, width],
+            "yaw": [-5, -5],
+            "pitch": [pitch, pitch],
+            "target": [0, 0, 0.38],
+            "style": "nordic",
+            "worktop": True,
+        },
+        {
+            "id": "complete",
+            "name": "整机展示",
+            "seconds": hero / fps,
+            "clean": True,
+            "ease": "cinematic",
+            "width": [3.98, 3.72] if model == "demo" else [6.5, 6.1],
+            "yaw": [-21, -14],
+            "pitch": [19, 16],
+            "lens": [75, 80],
+            "sweep": 450,
+            "style": "nocturne",
+        },
+    ]
+
+
+def validate(shot):
+    plan = shot.get("assembly")
+    if "assembly" not in shot:
+        return
+    check(isinstance(plan, dict) and plan.get("version") == 1, "未知装配配置")
+    check(
+        not any(
+            k in shot for k in ("parts", "spin", "section", "lineup", "transition")
+        ),
+        "自组装镜头不能叠加其他零件动画或入场转场",
+    )
+    order = plan.get("order", [])
+    tracks = plan.get("tracks", {})
+    count = plan.get("frames")
+    check(
+        type(count) is int
+        and 2 <= count <= 36000
+        and isinstance(order, list)
+        and order
+        and all(isinstance(k, str) for k in order)
+        and isinstance(tracks, dict)
+        and len(order) == len(tracks)
+        and set(order) == set(tracks)
+        and isinstance(plan.get("base"), str)
+        and plan["base"] not in tracks,
+        "装配顺序无效",
+    )
+    check(
+        shot.get("frames", count) >= len(order) * 5 + 2,
+        "组装镜头过短，请在散件自组装面板延长时长",
+    )
+    check(
+        isinstance(plan.get("signature"), str),
+        "装配记录缺失",
+    )
+    last = -1
+    check(isinstance(plan.get("baseMembers"), list), "底座记录无效")
+    names = list(plan.get("baseMembers", []))
+    check(names, "底座不能为空")
+    for key in order:
+        tr = tracks[key]
+        check(
+            isinstance(tr, dict)
+            and all(k in tr for k in ("keys", "members", "direction", "start"))
+            and isinstance(tr["members"], list),
+            "装配轨迹不完整",
+        )
+        keys = tr["keys"]
+        start = tr["start"]
+        check(
+            type(start) is int
+            and start > last
+            and isinstance(tr["direction"], str)
+            and tr["direction"] in DIRECTIONS,
+            "装配时段重叠或方向无效",
+        )
+        check(
+            isinstance(keys, list)
+            and len(keys) >= 2
+            and keys[-1] == IDENTITY
+            and all(
+                isinstance(row, list)
+                and len(row) == 4
+                and all(type(v) in (int, float) and math.isfinite(v) for v in row)
+                for row in keys
+            ),
+            "关键帧必须回到原始装配位姿",
+        )
+        last = start + len(keys) - 1
+        check(last < count and tr["members"], "装配时长或分组无效")
+        names.extend(tr["members"])
+    check(
+        all(isinstance(x, str) for x in names) and len(set(names)) == len(names),
+        "零件不能重复绑定",
+    )
+
+
+def pose(track, frame):
+    return track["keys"][max(0, min(len(track["keys"]) - 1, frame - track["start"]))]
+
+
+def record(objects, info):
+    import numpy as np
+
+    for part in info["parts"]:
+        obj = objects[part["object"]]
+        part["uid"] = part.get("guid") or "mesh:" + obj.name
+        part["parent"] = (
+            obj.parent.name if obj.parent and obj.parent.name in objects else None
+        )
+        part["world"] = [list(row) for row in obj.matrix_world]
+        part["hidden"] = obj.hide_render
+        # The lowest real vertex can be above a rotated bounding box corner.
+        z = obj.matrix_world[2]
+        if len(obj.data.vertices):
+            co = np.empty(len(obj.data.vertices) * 3, dtype=np.float32)
+            obj.data.vertices.foreach_get("co", co)
+            part["floor"] = float((co.reshape(-1, 3) @ np.array(z[:3])).min() + z[3])
+    info["hierarchy"] = {
+        n: {
+            "parent": o.parent.name if o.parent and o.parent.name in objects else None,
+            "local": [list(row) for row in o.matrix_local],
+            "world": [list(row) for row in o.matrix_world],
+        }
+        for n, o in objects.items()
+    }
+
+
+class Rig:
+    """Apply exactly one rigid delta per mesh, even for nested source objects."""
+
+    def __init__(self, scene, objects, plan, info):
+        import bpy
+        from mathutils import Matrix
+
+        self.plan = plan
+        check(
+            plan["signature"] == fingerprint(info),
+            "零件层级不匹配，请重新生成散件自组装",
+        )
+        self.saved = {}
+        self.nodes = {}
+        owners = {n: key for key, tr in plan["tracks"].items() for n in tr["members"]}
+        owners.update({n: None for n in plan["baseMembers"]})
+        check(
+            set(owners) == {p["object"] for p in info["parts"] if not p["hidden"]},
+            "零件不完整，请重新生成",
+        )
+        for key in plan["order"]:
+            node = bpy.data.objects.new("D2V motion " + key, None)
+            node["assembly_id"] = key
+            scene.collection.objects.link(node)
+            self.nodes[key] = node
+        # Snapshot all transforms before reparenting any node. Keep basis, scale and shear.
+        for name in owners:
+            obj = objects[name]
+            self.saved[obj] = (
+                obj.parent,
+                obj.matrix_parent_inverse.copy(),
+                obj.matrix_world.copy(),
+            )
+        inherited = {
+            ob: parent.matrix_world @ inv if parent else Matrix.Identity(4)
+            for ob, (parent, inv, _) in self.saved.items()
+        }
+        self.nodes[None] = bpy.data.objects.new("D2V fixed", None)
+        scene.collection.objects.link(self.nodes[None])
+        for name, key in owners.items():
+            obj = objects[name]
+            obj.parent = self.nodes[key]
+            obj.matrix_parent_inverse = inherited[obj]
+
+    def key(self, frame, count):
+        scale = (self.plan["frames"] - 1) / (count - 1)
+        tick = math.floor((frame - 1) * scale + 0.5)
+        padding = math.ceil(scale)
+        for key in self.plan["order"]:
+            track = self.plan["tracks"][key]
+            if (
+                frame not in (1, count)
+                and not track["start"] - padding
+                <= tick
+                <= track["start"] + len(track["keys"]) - 1 + padding
+            ):
+                continue
+            node = self.nodes[key]
+            x, y, z, yaw = pose(track, tick)
+            node.location = (x, y, z)
+            node.rotation_euler.z = math.radians(yaw)
+            node.keyframe_insert("location", frame=frame)
+            node.keyframe_insert("rotation_euler", frame=frame)
+
+    def verify(self, scene, folder):
+        scene.frame_set(scene.frame_end)
+        errors = {
+            obj.name: max(
+                abs(a - b)
+                for ar, br in zip(obj.matrix_world, rest, strict=True)
+                for a, b in zip(ar, br, strict=True)
+            )
+            for obj, (_, _, rest) in self.saved.items()
+        }
+        maximum = max(errors.values())
+        (folder / "alignment.json").write_text(
+            json.dumps(
+                {"max_error": maximum, "errors": errors}, ensure_ascii=False, indent=2
+            ),
+            encoding="utf8",
+        )
+        check(maximum < 1e-5, f"装配终点偏差 {maximum} 超出容差")
+
+    def close(self):
+        import bpy
+
+        for obj, (parent, inv, _) in self.saved.items():
+            obj.parent = parent
+            obj.matrix_parent_inverse = inv
+        for node in self.nodes.values():
+            bpy.data.objects.remove(node, do_unlink=True)
+        bpy.context.view_layer.update()
