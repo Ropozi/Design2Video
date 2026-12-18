@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { continuousPose } from "./motion.js";
 
 const rad = (a) => (a * Math.PI) / 180;
 const clip = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -113,13 +114,24 @@ export function makeView(canvas, onPick, onOrbit) {
       }
       bindings.set(plan, byName);
     }
-    const tick = plan ? Math.round(t * (plan.frames - 1)) : 0;
+    const smooth = plan?.version === 2;
+    const tick = smooth ? t * plan.frames : plan ? Math.round(t * (plan.frames - 1)) : 0;
+    const previous = applied?.plan === plan ? applied?.tick : undefined;
+    const poses = new Map();
     if (applied?.plan === plan && applied?.tick === tick) return;
     for (const obj of meshes) {
       const track = byName?.get(obj.userData.studioPart);
       if (track) {
-        const [dx, dy, dz, yaw] =
-          track.keys[clip(tick - track.start, 0, track.keys.length - 1)];
+        // Evaluate a moving group once. Skip groups still resting on the
+        // table or already seated, including when scrubbing backwards.
+        if (smooth && previous !== undefined &&
+          (Math.max(tick, previous) <= track.start ||
+           Math.min(tick, previous) >= track.start + track.steps)) continue;
+        if (!poses.has(track))
+          poses.set(track, smooth
+            ? continuousPose(track, tick)
+            : track.keys[clip(tick - track.start, 0, track.keys.length - 1)]);
+        const [dx, dy, dz, yaw] = poses.get(track);
         obj.matrix
           .makeRotationY(rad(yaw))
           .setPosition(dx, dz, -dy)
@@ -151,7 +163,7 @@ export function makeView(canvas, onPick, onOrbit) {
       });
     }
   }
-  function render(project, shot, t, small = false) {
+  function render(project, shot, t, small = false, motionTime = t) {
     if (!model) return;
     const w = small ? 224 : canvas.clientWidth,
       h = small
@@ -210,7 +222,7 @@ export function makeView(canvas, onPick, onOrbit) {
     fill.color.setHex(style === "nocturne" ? 0xffb77a : 0xffffff);
     strip.position.set(-5 + 10 * pose.time, 4.6, -2.4);
     strip.intensity = pose.sweep / 640;
-    assemble(shot.assembly, t);
+    assemble(shot.assembly, motionTime);
     if (shot.worktop) scene.background.setHex(0xc4a685);
     paint(project, shot);
     draw();

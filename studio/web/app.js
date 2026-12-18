@@ -323,11 +323,15 @@ new ResizeObserver(() => {
 function renderMesh() {
   if (!view || loaded !== project.model || mode !== "mesh") return;
   const count = Math.round(duration(shot()) * project.fps);
-  view.render(
-    project,
-    shot(),
-    shot().assembly ? (frame() - 1) / (count - 1) : local(),
-  );
+  const s = shot();
+  if (s.assembly?.version === 2) {
+    // Camera keys span the first and last frame. Motion ticks measure
+    // elapsed time so the same instant aligns at 24, 30 and 60 fps.
+    const elapsed = playing ? (time - start()) * project.fps : frame() - 1;
+    view.render(project, s, limit(elapsed / (count - 1), 0, 1), false, elapsed / count);
+  } else {
+    view.render(project, s, s.assembly ? (frame() - 1) / (count - 1) : local());
+  }
 }
 function busy() {
   $("busy").hidden = mode === "video" || loaded === project.model;
@@ -525,7 +529,12 @@ function tick(now) {
   raf = requestAnimationFrame(tick);
 }
 async function play() {
-  if (playing) return pause();
+  if (playing) {
+    pause();
+    if (shot().assembly?.version === 2 && mode === "mesh")
+      seek(start() + (frame() - 1) / project.fps);
+    return;
+  }
   if (time >= total() - 1 / project.fps - 0.001) seek(0);
   if (mode === "video") {
     movie.currentTime = time;
@@ -669,7 +678,7 @@ function timeline() {
                   Key: "橙色按键",
                   "Key.001": "黑色按键",
                 }[id] || tr.members[0];
-              return `<span title="${html(label)}" style="left:${(100 * tr.start) / plan.frames}%;width:${(100 * tr.keys.length) / plan.frames}%">${pad(k + 1)}　${html(label)}</span>`;
+              return `<span title="${html(label)}" style="left:${(100 * tr.start) / plan.frames}%;width:${(100 * (plan.version === 2 ? tr.steps : tr.keys.length)) / plan.frames}%">${pad(k + 1)}　${html(label)}</span>`;
             })
             .join("")}</div></div>`;
       }
@@ -1082,11 +1091,12 @@ $("assembly").onclick = () =>
     html,
     icon,
     toast,
-    apply(shots) {
+    selected: shot(),
+    apply(shots, target) {
       change(() => {
         project.shots = shots;
-        index = 0;
-        time = 0;
+        index = target;
+        time = start();
         lib = "shots";
         tab = "camera";
         end = 0;

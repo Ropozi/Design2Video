@@ -169,6 +169,75 @@ def poses(part, start, direction, beat, ceiling):
     return keys
 
 
+# Duration weights and maximum height of the lowest point in the Dial study.
+DIAL_MOTION = {
+    "Circuit": (30, 1.12),
+    "Body": (32, 1.31),
+    "Key": (18, 1.54),
+    "Key.001": (19, 1.59),
+    "Dial": (34, 1.91),
+}
+
+
+def timing(weights, budget):
+    """Use the same allocation after reorder, including fractional ties."""
+    minimum = 8
+    lengths = {}
+    pending = dict(weights)
+    while pending:
+        unit = budget / sum(pending.values())
+        small = [k for k, w in pending.items() if w * unit < minimum]
+        if not small:
+            raw = {k: w * unit for k, w in pending.items()}
+            lengths.update({k: math.floor(x) for k, x in raw.items()})
+            left = budget - sum(lengths[k] for k in pending)
+            for k in sorted(pending, key=lambda k: (lengths[k] - raw[k], k))[:left]:
+                lengths[k] += 1
+            break
+        for k in small:
+            lengths[k] = minimum
+            budget -= minimum
+            del pending[k]
+    return lengths
+
+
+def ease(u):
+    u = min(1, max(0, u))
+    return u**3 * (10 + u * (6 * u - 15))
+
+
+def continuous_pose(track, tick):
+    """Version 2. Keep in sync with studio/web/motion.js at fractional ticks."""
+    u = (tick - track["start"]) / track["steps"]
+    if u >= 1:
+        return IDENTITY.copy()
+    x, y, angle = track["placement"]
+    px, py, bottom = track["pivot"]
+    peak = track["peak"]
+    yaw = angle * (1 - ease((u - 0.04) / 0.73))
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    h = 1 - ease((u - 0.07) / 0.72)
+    # Overlap lift and turn. For a side entry finish descending while
+    # already moving along the entry axis, without a stop at the elbow.
+    ax, ay, az = DIRECTIONS[track["direction"]]
+    drop = 0.535 if az else 0.325
+    z = peak * ease(u / 0.465) - (peak - bottom) * ease((u - 0.465) / drop) - bottom
+    offset = 0.48 * (1 - h) * (1 - ease((u - 0.60) / 0.40))
+    return [
+        (x - px) * h + px * (1 - c) + py * s - ax * offset,
+        (y - py) * h + py * (1 - c) - px * s - ay * offset,
+        z if az or u < 0.79 else 0.0,
+        yaw,
+    ]
+
+
+def travel(part, placement):
+    lo, hi = part["bounds"]
+    x, y, angle = placement
+    distance = math.hypot(x - (lo[0] + hi[0]) / 2, y - (lo[1] + hi[1]) / 2)
+    return 1 + math.sqrt(distance) + 0.32 * math.dist(lo, hi) + abs(angle) / 100
+
+
 def fingerprint(info):
     return hashlib.sha256(
         json.dumps(
@@ -178,7 +247,17 @@ def fingerprint(info):
 
 
 def generate(
-    info, model, fps, total=9, base=None, order=None, directions=None, aspect=16 / 9
+    info,
+    model,
+    fps,
+    total=9,
+    base=None,
+    order=None,
+    directions=None,
+    aspect=16 / 9,
+    motion="smooth",
+    blur=False,
+    hero_seconds=None,
 ):
     check(
         type(fps) is int
@@ -211,19 +290,38 @@ def generate(
         "进件方向无效",
     )
     check(total * fps <= 36000, "总帧数超过 36000，请减少部件数量或降低帧率")
-    hero = round(min(2, total * 0.23) * fps)
-    frames = round(total * fps) - hero
-    lead = round(0.65 * fps)
-    hold = round(0.48 * fps)
-    beat = (frames - lead - hold) // len(order)
+    check(motion in ("smooth", "classic") and type(blur) is bool, "动作风格无效")
+    smooth = motion == "smooth"
+    if hero_seconds is None:
+        hero_seconds = min(2, total * 0.23)
     check(
-        beat >= 10 and hero >= 2,
-        f"时长不足，建议至少 {math.ceil((10 * len(order) + lead + hold) / fps + 2)} 秒",
+        type(hero_seconds) in (int, float) and 0 <= hero_seconds < total,
+        "整机镜头时长无效",
     )
-    placements = scatter(parts, base, model == "demo")
+    hero = round(hero_seconds * fps)
+    frames = round(total * fps) - hero
+    dial = model == "demo" and base == "Base"
+    lead = round((0.54 if smooth else 0.65) * fps)
+    hold = max(1, round((0.42 if smooth else 0.48) * fps))
+    gap = max(1, round(0.125 * fps))
+    count = len(order)
+    required = 8 * count + gap * (count - 1) if smooth else 10 * count
+    check(
+        frames >= required + lead + hold and (hero_seconds == 0 or hero >= 2),
+        f"时长不足，建议至少 {math.ceil((required + lead + hold + hero) / fps)} 秒",
+    )
+    placements = scatter(parts, base, dial)
+    if smooth:
+        weights = {
+            k: DIAL_MOTION[k][0] if dial else travel(parts[k], placements[k])
+            for k in order
+        }
+        lengths = timing(weights, frames - lead - hold - gap * (count - 1))
+    else:
+        beat = (frames - lead - hold) // count
     floor = {p["object"]: p.get("floor", p["bounds"][0][2]) for p in info["parts"]}
     plan = {
-        "version": 1,
+        "version": 2 if smooth else 1,
         "base": base,
         "signature": fingerprint(info),
         "frames": frames,
@@ -231,9 +329,12 @@ def generate(
         "order": order,
         "tracks": {},
     }
+    if smooth:
+        plan["blur"] = blur
+    cursor = lead
     span = 0
     ceiling = max(g["bounds"][1][2] for g in parts.values())
-    for i, key in enumerate(order):
+    for key in order:
         g = parts[key]
         g["table_z"] = min(floor[n] for n in g["members"])
         direction = directions.get(key, "-Z")
@@ -243,16 +344,26 @@ def generate(
             (abs(x) + w) / aspect,
             abs(y) + h + (g["bounds"][1][2] - g["table_z"]) * 0.45,
         )
-        plan["tracks"][key] = {
-            "members": g["members"],
-            "direction": direction,
-            "start": lead + i * beat,
-            "keys": poses(g, placements[key], direction, beat, ceiling),
-        }
-    dial = model == "demo" and base == "Base"
+        track = {"members": g["members"], "direction": direction, "start": cursor}
+        if smooth:
+            lo, hi = g["bounds"]
+            peak = (
+                DIAL_MOTION[key][1] if dial else max(ceiling + 0.2, g["table_z"] + 0.78)
+            )
+            track.update(
+                steps=lengths[key],
+                placement=list(placements[key]),
+                pivot=[(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, g["table_z"]],
+                peak=peak,
+            )
+            cursor += lengths[key] + gap
+        else:
+            track["keys"] = poses(g, placements[key], direction, beat, ceiling)
+            cursor += beat
+        plan["tracks"][key] = track
     width = 8.9 * max(1, (16 / 9) / aspect) if dial else max(7, span * 2.4 + 1.5)
     pitch = 56 if dial else 66
-    return [
+    shots = [
         {
             "id": "assembly",
             "name": "桌面散件自组装",
@@ -280,13 +391,21 @@ def generate(
             "style": "nocturne",
         },
     ]
+    return shots if hero else shots[:1]
 
 
 def validate(shot):
     plan = shot.get("assembly")
     if "assembly" not in shot:
         return
-    check(isinstance(plan, dict) and plan.get("version") == 1, "未知装配配置")
+    check(
+        isinstance(plan, dict)
+        and type(plan.get("version")) is int
+        and plan["version"] in (1, 2),
+        "未知装配配置",
+    )
+    smooth = plan["version"] == 2
+    check(type(plan.get("blur", False)) is bool, "运动模糊配置无效")
     check(
         not any(
             k in shot for k in ("parts", "spin", "section", "lineup", "transition")
@@ -325,11 +444,11 @@ def validate(shot):
         tr = tracks[key]
         check(
             isinstance(tr, dict)
-            and all(k in tr for k in ("keys", "members", "direction", "start"))
+            and all(k in tr for k in ("members", "direction", "start"))
             and isinstance(tr["members"], list),
             "装配轨迹不完整",
         )
-        keys = tr["keys"]
+        keys = tr.get("keys")
         start = tr["start"]
         check(
             type(start) is int
@@ -338,21 +457,50 @@ def validate(shot):
             and tr["direction"] in DIRECTIONS,
             "装配时段重叠或方向无效",
         )
-        check(
-            isinstance(keys, list)
-            and len(keys) >= 2
-            and keys[-1] == IDENTITY
-            and all(
-                isinstance(row, list)
-                and len(row) == 4
-                and all(type(v) in (int, float) and math.isfinite(v) for v in row)
-                for row in keys
-            ),
-            "关键帧必须回到原始装配位姿",
-        )
-        last = start + len(keys) - 1
+        if smooth:
+            check(
+                "keys" not in tr
+                and type(tr.get("steps")) is int
+                and tr["steps"] >= 8
+                and all(
+                    isinstance(tr.get(k), list) and len(tr[k]) == 3
+                    for k in ("placement", "pivot")
+                )
+                and all(
+                    type(x) in (float, int) and math.isfinite(x)
+                    for x in [*tr["placement"], *tr["pivot"], tr.get("peak")]
+                )
+                and tr["peak"] > max(0, tr["pivot"][2]),
+                "连续装配曲线无效",
+            )
+            output = shot.get("frames", count)
+            check(
+                (last < 0 or (start - last) * output >= count)
+                and tr["steps"] * output >= 4 * count,
+                "帧率过低或镜头过短，请延长装配时长或提高帧率",
+            )
+            last = start + tr["steps"]
+        else:
+            check(
+                isinstance(keys, list)
+                and len(keys) >= 2
+                and keys[-1] == IDENTITY
+                and all(
+                    isinstance(row, list)
+                    and len(row) == 4
+                    and all(type(v) in (int, float) and math.isfinite(v) for v in row)
+                    for row in keys
+                ),
+                "关键帧必须回到原始装配位姿",
+            )
+            last = start + len(keys) - 1
         check(last < count and tr["members"], "装配时长或分组无效")
         names.extend(tr["members"])
+    if smooth:
+        check(
+            (count - last) * shot.get("frames", count) >= count,
+            "帧率过低，请为装配结束留出至少一帧",
+        )
     check(
         all(isinstance(x, str) for x in names) and len(set(names)) == len(names),
         "零件不能重复绑定",
@@ -360,6 +508,8 @@ def validate(shot):
 
 
 def pose(track, frame):
+    if "keys" not in track:
+        return continuous_pose(track, frame)
     return track["keys"][max(0, min(len(track["keys"]) - 1, frame - track["start"]))]
 
 
@@ -435,16 +585,24 @@ class Rig:
             obj.matrix_parent_inverse = inherited[obj]
 
     def key(self, frame, count):
-        scale = (self.plan["frames"] - 1) / (count - 1)
-        tick = math.floor((frame - 1) * scale + 0.5)
+        smooth = self.plan["version"] == 2
+        scale = (
+            self.plan["frames"] / count
+            if smooth
+            else (self.plan["frames"] - 1) / (count - 1)
+        )
+        tick = (frame - 1) * scale
+        if not smooth:
+            tick = math.floor(tick + 0.5)
         padding = math.ceil(scale)
         for key in self.plan["order"]:
             track = self.plan["tracks"][key]
+            length = track["steps"] if smooth else len(track["keys"]) - 1
             if (
                 frame not in (1, count)
                 and not track["start"] - padding
                 <= tick
-                <= track["start"] + len(track["keys"]) - 1 + padding
+                <= track["start"] + length + padding
             ):
                 continue
             node = self.nodes[key]

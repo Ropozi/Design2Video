@@ -83,6 +83,16 @@ try:
             click("#assembly")
             expect(page.locator(".assemblyRow")).to_have_count(5)
             assert page.locator("#assemblyBase").input_value() == "Base"
+            motion = page.locator("#assemblyMotion")
+            expect(motion).to_have_value("smooth")
+            motion.select_option("classic")
+            expect(page.locator("#blurRow")).to_be_hidden()
+            click('[data-action="buildAssembly"]')
+            expect(page.locator(".beats span")).to_have_count(5)
+            click("#assembly")
+            expect(motion).to_have_value("classic")
+            motion.select_option("smooth")
+            page.locator("#assemblyBlur").select_option("light")
             page.locator("#assemblyBase").select_option("Circuit")
             assert (
                 page.locator(".assemblyRow").first.get_attribute("data-group") == "Base"
@@ -94,6 +104,9 @@ try:
             page.wait_for_timeout(3700)
             snap("studio")
             preview("web-first")
+            click("#play")
+            page.wait_for_timeout(900)
+            click("#play")
             seek(99)
             preview("web-before")
             click("#assembly")
@@ -119,6 +132,8 @@ try:
             expect(rows).to_have_count(5)
             assert rows.nth(2).get_attribute("data-group") == "Key.001"
             assert rows.nth(3).locator("select").input_value() == "-X"
+            expect(motion).to_have_value("smooth")
+            expect(page.locator("#assemblyBlur")).to_have_value("light")
             click("#close")
             print("Preview and reorder persisted", flush=True)
             click("#export")
@@ -174,6 +189,8 @@ try:
                 if "assembly" in j["shots"][0]
             )
             assert exported["shots"] == project["shots"]
+            assert exported["shots"][0]["assembly"]["version"] == 2
+            assert exported["shots"][0]["assembly"]["blur"]
             assert exported["shots"][0]["assembly"]["order"] == [
                 "Circuit",
                 "Body",

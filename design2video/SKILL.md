@@ -13,7 +13,7 @@ For interactive editing, the companion Design2Video Studio Windows app or the re
 
 ## Tabletop assembly
 
-For parts starting on a table, use Studio's assembly dialog or render [the Dial example](assets/assembly.json). Keep a fixed base and review the first, in-flight, seated and final frames. Studio saves the sampled rigid deltas, order and approach directions on the assembly shot. Reorder with the dialog so timing and keys stay consistent. For custom static models use the inspected mesh hierarchy and assembly.generate. Require separate meshes, preserve the source and check assembly/alignment.json. Do not describe the default sequence as collision-free or manufacturable. Keep the existing parts/spread workflow for exploded views.
+For parts starting on a table, use Studio's assembly dialog or render [the Dial example](assets/assembly.json). Keep a fixed base and review the first, in-flight, seated and final frames. New shots default to smooth motion. Studio and Blender evaluate continuous tracks at playback and export time. Use 60 fps for smoother output when render time permits. Light motion blur is render-only. Preserve classic v1 sampled tracks for legacy exports unless the user requests retiming. Reorder with the dialog so timing and keys stay consistent. For custom static models use the inspected mesh hierarchy and assembly.generate. Require separate meshes, preserve the source and check assembly/alignment.json. Do not describe the default sequence as collision-free or manufacturable. Keep the existing parts/spread workflow for exploded views.
 
 ## Direct
 

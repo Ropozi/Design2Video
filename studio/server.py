@@ -485,6 +485,9 @@ def assembly_plan(body):
         body.get("order"),
         body.get("directions"),
         body.get("aspect", 16 / 9),
+        motion=body.get("motion", "smooth"),
+        blur=body.get("blur", False),
+        hero_seconds=body.get("heroSeconds"),
     )
 
 

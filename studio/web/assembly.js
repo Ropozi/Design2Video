@@ -4,6 +4,7 @@ export function assemblyDialog({
   openDialog,
   endBtns,
   project,
+  selected,
   html,
   icon,
   apply,
@@ -17,7 +18,10 @@ export function assemblyDialog({
     "+Y": "从前向后",
     "-Y": "从后向前",
   };
-  const existing = project.shots.find((s) => s.assembly)?.assembly;
+  const current = selected?.assembly ? selected : project.shots.find((s) => s.assembly);
+  const existing = current?.assembly;
+  const seconds = (s) => Math.round(s.seconds * project.fps) / project.fps;
+  const reserved = project.shots.reduce((t, s) => s === current ? t : t + seconds(s), 0);
   const directions = new Map();
   let order = [],
     base,
@@ -101,17 +105,30 @@ export function assemblyDialog({
       for (const k of order) directions.set(k, existing.tracks[k].direction);
     }
     const duration = existing
-      ? project.shots.reduce((t, s) => t + s.seconds, 0)
-      : Math.max(9, Math.ceil((order.length * 12) / project.fps + 3.2));
+      ? reserved + seconds(current)
+      : Math.max(9, Math.ceil(order.length * (12 / project.fps + 0.125) + 3.2));
     openDialog(
       "assembly",
       "生成散件自组装",
       `<label class="row">固定底座<select id="assemblyBase"></select></label>
+      <label class="row">动作风格<select id="assemblyMotion">
+        <option value="smooth">丝滑装配</option><option value="classic">经典装配</option>
+      </select></label>
+      <label class="row" id="blurRow">运动模糊 · 仅渲染<select id="assemblyBlur">
+        <option value="off">关闭</option><option value="light">轻微</option>
+      </select></label>
       <label class="row">总时长（秒）<input type="number" min="3" max="1500" step="0.1" id="assemblySeconds" value="${+duration.toFixed(3)}"></label>
       <div class="row">拖动排序 · 进件方向<em id="assemblyCount"></em></div>
-      <div id="assemblyRows"></div><p class="note">含收尾整机特写。应用后替换当前分镜，可撤销。顺序为展示建议，未进行装配工艺或碰撞验证。</p>
+      <div id="assemblyRows"></div><p class="note">${existing ? "更新装配动作，保留其他镜头。" : "含收尾整机特写，应用后替换当前分镜。"}可撤销。顺序为展示建议，未进行装配工艺或碰撞验证。</p>
       ${endBtns(existing ? "应用装配顺序" : "生成并预览", "buildAssembly")}`,
     );
+    const motion = get("assemblyMotion");
+    motion.value = existing?.version === 1 ? "classic" : "smooth";
+    get("assemblyBlur").value = existing?.blur ? "light" : "off";
+    motion.onchange = () => {
+      get("blurRow").hidden = motion.value === "classic";
+    };
+    motion.onchange();
     const chooser = get("assemblyBase");
     for (const g of groups)
       chooser.add(new Option(g.name + " · " + g.count + " 件", g.id));
@@ -137,10 +154,15 @@ export function assemblyDialog({
           directions: Object.fromEntries(directions),
           fps: project.fps,
           seconds: +get("assemblySeconds").value,
+          motion: motion.value,
+          blur: get("assemblyBlur").value === "light",
+          heroSeconds: existing ? reserved : undefined,
         });
         if (!button.isConnected || !get("modal").open) return;
         get("modal").close();
-        apply(shots);
+        if (!current) return apply(shots, 0);
+        const updated = { ...current, assembly: shots[0].assembly, seconds: shots[0].seconds };
+        apply(project.shots.map((s) => s === current ? updated : s), project.shots.indexOf(current));
       } catch (err) {
         toast(err.message);
       } finally {

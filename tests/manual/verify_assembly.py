@@ -8,6 +8,9 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "design2video/scripts"))
+import assembly
+
 summary = {}
 
 
@@ -48,11 +51,14 @@ def verify(name, folder, project):
                 expected = assembled
                 if group and shot.get("assembly"):
                     tr = plan["tracks"][group]
-                    tick = math.floor(
-                        (frame - 1) * (plan["frames"] - 1) / (scene.frame_end - 1) + 0.5
-                    )
-                    i = max(0, min(len(tr["keys"]) - 1, tick - tr["start"]))
-                    x, y, z, r = tr["keys"][i]
+                    if plan["version"] == 2:
+                        tick = (frame - 1) * plan["frames"] / scene.frame_end
+                    else:
+                        tick = math.floor(
+                            (frame - 1) * (plan["frames"] - 1) / (scene.frame_end - 1)
+                            + 0.5
+                        )
+                    x, y, z, r = assembly.pose(tr, tick)
                     expected = (
                         Matrix.Translation((x, y, z))
                         @ Matrix.Rotation(math.radians(r), 4, "Z")
@@ -67,6 +73,14 @@ def verify(name, folder, project):
                     fixed = max(fixed, difference(assembled, actual))
                 previous[obj] = actual
             assert len(changed) <= 1 and None not in changed, (name, frame, changed)
+            if plan["version"] == 2 and shot.get("assembly"):
+                for group, tr in plan["tracks"].items():
+                    if (
+                        tr["start"] + 0.1 * tr["steps"]
+                        < tick
+                        < tr["start"] + 0.9 * tr["steps"]
+                    ):
+                        assert group in changed, ("repeated pose", group, frame)
             max_changes = max(max_changes, len(changed))
         end = max(difference(previous[k], v) for k, v in poses.items())
         assert end < 1e-5 and fixed < 1e-5

@@ -353,6 +353,11 @@ for shot in job["shots"]:
         if "assembly" in shot
         else None
     )
+    scene.render.use_motion_blur = bool(
+        motion and shot["assembly"]["version"] == 2 and shot["assembly"].get("blur")
+    )
+    if scene.render.use_motion_blur:
+        scene.render.motion_blur_shutter = 0.22
     offsets = {}
     aim = (
         semantics.center(shot["focus"], groups, bounds)

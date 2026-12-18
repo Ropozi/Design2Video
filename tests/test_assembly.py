@@ -3,6 +3,9 @@
 import copy
 import itertools
 import json
+import math
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,7 +45,7 @@ class AssemblyTests(unittest.TestCase):
     def setUp(self):
         self.data = fixture()
         self.original = copy.deepcopy(self.data)
-        self.shots = assembly.generate(self.data, "external", 24)
+        self.shots = assembly.generate(self.data, "external", 24, motion="classic")
         self.plan = self.shots[0]["assembly"]
 
     def test_ground_and_no_overlapping_footprints(self):
@@ -84,7 +87,11 @@ class AssemblyTests(unittest.TestCase):
         for direction, axis in assembly.DIRECTIONS.items():
             with self.subTest(direction=direction):
                 p = assembly.generate(
-                    self.data, "external", 24, directions={"S": direction}
+                    self.data,
+                    "external",
+                    24,
+                    directions={"S": direction},
+                    motion="classic",
                 )[0]["assembly"]
                 k = p["tracks"]["S"]["keys"]
                 self.assertGreater(k[1][2], k[0][2])
@@ -98,9 +105,9 @@ class AssemblyTests(unittest.TestCase):
                 self.assertLess(sum(map(abs, k[-2])), sum(map(abs, k[-3])) / 2)
 
     def test_reorder_changes_timing_only(self):
-        swapped = assembly.generate(self.data, "external", 24, order=["S", "L"])[0][
-            "assembly"
-        ]
+        swapped = assembly.generate(
+            self.data, "external", 24, order=["S", "L"], motion="classic"
+        )[0]["assembly"]
         for k, track in self.plan["tracks"].items():
             self.assertEqual(track["keys"], swapped["tracks"][k]["keys"])
             self.assertNotEqual(track["start"], swapped["tracks"][k]["start"])
@@ -108,6 +115,127 @@ class AssemblyTests(unittest.TestCase):
         changed = assembly.generate(self.data, "external", 24, 12, base="S")
         self.assertEqual(changed[0]["assembly"]["baseMembers"], ["Switch"])
         self.assertEqual(sum(s["seconds"] for s in changed), 12)
+
+    def test_smooth_reorder_and_endpoints(self):
+        p = assembly.generate(self.data, "external", 24)[0]["assembly"]
+        self.assertEqual(p["version"], 2)
+        q = assembly.generate(self.data, "external", 24, order=["S", "L"])[0][
+            "assembly"
+        ]
+        for key, track in p["tracks"].items():
+            other = q["tracks"][key]
+            self.assertNotEqual(track["start"], other["start"])
+            self.assertEqual(dict(track, start=0), dict(other, start=0))
+            first = assembly.pose(track, 0)
+            for a, b in zip(first, self.plan["tracks"][key]["keys"][0], strict=True):
+                self.assertAlmostEqual(a, b, places=5)
+            self.assertEqual(
+                assembly.pose(track, track["start"] + track["steps"]), assembly.IDENTITY
+            )
+        self.assertEqual(self.data, self.original)
+
+    def test_smooth_final_axis_and_deceleration(self):
+        for direction, axis in assembly.DIRECTIONS.items():
+            with self.subTest(direction=direction):
+                s = assembly.generate(
+                    self.data, "external", 24, directions={"L": direction}
+                )[0]
+                assembly.validate(s)
+                tr = s["assembly"]["tracks"]["L"]
+                tail = [
+                    assembly.pose(tr, tr["start"] + tr["steps"] * f / 100)
+                    for f in range(81, 101)
+                ]
+                for row in tail:
+                    self.assertEqual(row[3], 0)
+                    for v, a in zip(row[:3], axis, strict=True):
+                        if not a:
+                            self.assertAlmostEqual(v, 0, places=10)
+                        else:
+                            self.assertLessEqual(v * a, 0)
+                speed = [math.dist(a, b) for a, b in itertools.pairwise(tail)]
+                self.assertTrue(all(a > b > 0 for a, b in itertools.pairwise(speed)))
+
+    def test_dial_smooth_sampling(self):
+        s = d2v.load(d2v.DEMO.with_name("assembly.json"))["shots"][0]
+        p = s["assembly"]
+        self.assertEqual(p["version"], 2)
+        for fps in (12, 24, 25, 30, 60):
+            frames = round(s["seconds"] * fps)
+            assembly.validate(dict(s, frames=frames))
+            ticks = [f * p["frames"] / frames for f in range(frames)]
+            active = [0] * frames
+            for key, tr in p["tracks"].items():
+                poses = [assembly.pose(tr, t) for t in ticks]
+                deltas = [math.dist(a, b) for a, b in itertools.pairwise(poses)]
+                self.assertEqual(poses[-1], assembly.IDENTITY)
+                for i, d in enumerate(deltas):
+                    active[i] += int(d > 0)
+                    if tr["start"] < ticks[i] < tr["start"] + tr["steps"]:
+                        self.assertGreater(d, 0)
+                if fps == 24 and key == "Dial":
+                    self.assertLess(
+                        max(abs(a[3] - b[3]) for a, b in itertools.pairwise(poses)),
+                        10.1,
+                    )
+                if fps == 24 and key == "Circuit":
+                    self.assertLess(
+                        max(abs(a[0] - b[0]) for a, b in itertools.pairwise(poses)),
+                        0.38,
+                    )
+            self.assertEqual(max(active), 1)
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for WebGL sampler parity")
+    def test_preview_sampler_matches_blender(self):
+        cases = []
+        for axis in assembly.DIRECTIONS:
+            s = assembly.generate(self.data, "external", 24, directions={"S": axis})[0]
+            tr = s["assembly"]["tracks"]["S"]
+            cases.append(
+                [tr, [tr["start"] + tr["steps"] * i / 200 for i in range(-1, 202)]]
+            )
+        module = Path(__file__).resolve().parents[1] / "studio/web/motion.js"
+        script = """
+        import {readFileSync} from 'node:fs';
+        const source=readFileSync(process.argv[1],'utf8');
+        const {continuousPose}=await import('data:text/javascript,'+encodeURIComponent(source));
+        console.log(JSON.stringify(JSON.parse(readFileSync(0,'utf8')).map(
+           ([track,ticks])=>ticks.map(t=>continuousPose(track,t)))));
+        """
+        result = subprocess.check_output(
+            ["node", "--input-type=module", "-e", script, str(module)],
+            input=json.dumps(cases),
+            text=True,
+        )
+        for (tr, ticks), rows in zip(cases, json.loads(result), strict=True):
+            for tick, row in zip(ticks, rows, strict=True):
+                self.assertLess(math.dist(row, assembly.pose(tr, tick)), 1e-10)
+
+    def test_smooth_validation(self):
+        for field, value in [
+            ("steps", 0),
+            ("pivot", []),
+            ("peak", float("inf")),
+            ("keys", [[0] * 4] * 2),
+        ]:
+            shot = assembly.generate(self.data, "external", 24)[0]
+            shot["assembly"]["tracks"]["S"][field] = value
+            with self.assertRaises(ValueError):
+                assembly.validate(shot)
+        with self.assertRaises(ValueError):
+            assembly.generate(self.data, "external", 24, motion="unsupported")
+        with self.assertRaises(ValueError):
+            assembly.validate(
+                dict(assembly.generate(self.data, "external", 24)[0], frames=12)
+            )
+        shots = assembly.generate(
+            self.data, "external", 24, hero_seconds=2.75, blur=True
+        )
+        self.assertEqual(
+            len(assembly.generate(self.data, "external", 24, hero_seconds=0)), 1
+        )
+        self.assertEqual(shots[1]["seconds"], 2.75)
+        self.assertTrue(shots[0]["assembly"]["blur"])
 
     def test_invalid_requests(self):
         with self.assertRaisesRegex(ValueError, "需要分件模型"):
