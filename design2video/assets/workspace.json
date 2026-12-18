@@ -1,0 +1,796 @@
+{
+  "model": "demo",
+  "name": "Dial · 分层爆炸与丝滑装配",
+  "size": [
+    1920,
+    1080
+  ],
+  "samples": 18,
+  "fps": 24,
+  "shots": [
+    {
+      "id": "explode",
+      "name": "分层爆炸",
+      "seconds": 4,
+      "tracks": [
+        {
+          "members": [
+            "Inset",
+            "Key"
+          ],
+          "label": "橙色按键",
+          "pivot": [
+            1.1900000870227814,
+            -0.7459999918937683,
+            1.0614999830722809
+          ],
+          "keys": [
+            {
+              "t": 0.09,
+              "v": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            },
+            {
+              "t": 0.84,
+              "v": [
+                1.02015,
+                0,
+                2.12,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "members": [
+            "Inset.001",
+            "Key.001"
+          ],
+          "label": "黑色按键",
+          "pivot": [
+            1.1900000870227814,
+            -0.2109999880194664,
+            1.0614999830722809
+          ],
+          "keys": [
+            {
+              "t": 0.09,
+              "v": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            },
+            {
+              "t": 0.84,
+              "v": [
+                2.0403,
+                0,
+                2.12,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "members": [
+            "Board",
+            "Mount",
+            "Mount.001",
+            "Mount.002",
+            "Mount.003",
+            "IC",
+            "IC.001",
+            "IC.002",
+            "IC.003",
+            "IC.004",
+            "IC.005",
+            "IC.006",
+            "Encoder"
+          ],
+          "label": "电路板",
+          "pivot": [
+            0,
+            0,
+            0.46875
+          ],
+          "keys": [
+            {
+              "t": 0.09,
+              "v": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            },
+            {
+              "t": 0.84,
+              "v": [
+                0,
+                0,
+                0.695375,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "members": [
+            "Housing",
+            "Seat",
+            "Scale",
+            "Scale.001",
+            "Scale.002",
+            "Scale.003",
+            "Scale.004",
+            "Scale.005",
+            "Scale.006",
+            "Scale.007",
+            "Scale.008",
+            "Port",
+            "Port.001",
+            "Port.002",
+            "Port.003",
+            "Port.004",
+            "Port.005",
+            "Port.006",
+            "Port.007",
+            "Port.008",
+            "Port.009",
+            "Port.010",
+            "Port.011",
+            "Port.012",
+            "Port.013",
+            "Port.014",
+            "Port.015",
+            "Port.016",
+            "Port.017",
+            "Port.018",
+            "Port.019",
+            "Port.020",
+            "Port.021",
+            "Port.022",
+            "Port.023",
+            "Port.024",
+            "Port.025",
+            "Port.026",
+            "Port.027",
+            "Port.028",
+            "Port.029",
+            "Port.030",
+            "Port.031",
+            "Port.032",
+            "Port.033",
+            "Port.034",
+            "Port.035",
+            "Port.036",
+            "Port.037",
+            "Port.038",
+            "Port.039",
+            "Port.040",
+            "Port.041",
+            "Port.042",
+            "Port.043",
+            "Port.044",
+            "Port.045",
+            "Port.046",
+            "Port.047",
+            "Port.048",
+            "Port.049",
+            "Indicator"
+          ],
+          "label": "上壳",
+          "pivot": [
+            0,
+            0,
+            0.7045000195503235
+          ],
+          "keys": [
+            {
+              "t": 0.09,
+              "v": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            },
+            {
+              "t": 0.84,
+              "v": [
+                0,
+                0,
+                1.597825,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "members": [
+            "Index ring",
+            "Wheel",
+            "Cap",
+            "Knurl",
+            "Knurl.001",
+            "Knurl.002",
+            "Knurl.003",
+            "Knurl.004",
+            "Knurl.005",
+            "Knurl.006",
+            "Knurl.007",
+            "Knurl.008",
+            "Knurl.009",
+            "Knurl.010",
+            "Knurl.011",
+            "Knurl.012",
+            "Knurl.013",
+            "Knurl.014",
+            "Knurl.015",
+            "Knurl.016",
+            "Knurl.017",
+            "Knurl.018",
+            "Knurl.019",
+            "Knurl.020",
+            "Knurl.021",
+            "Knurl.022",
+            "Knurl.023",
+            "Knurl.024",
+            "Knurl.025",
+            "Knurl.026",
+            "Knurl.027",
+            "Knurl.028",
+            "Knurl.029",
+            "Knurl.030",
+            "Knurl.031",
+            "Knurl.032",
+            "Knurl.033",
+            "Knurl.034",
+            "Knurl.035",
+            "Knurl.036",
+            "Knurl.037",
+            "Knurl.038",
+            "Knurl.039",
+            "Knurl.040",
+            "Knurl.041",
+            "Knurl.042",
+            "Knurl.043",
+            "Knurl.044",
+            "Knurl.045",
+            "Knurl.046",
+            "Knurl.047",
+            "Knurl.048",
+            "Knurl.049",
+            "Knurl.050",
+            "Knurl.051",
+            "Knurl.052",
+            "Knurl.053",
+            "Knurl.054",
+            "Knurl.055",
+            "Knurl.056",
+            "Knurl.057",
+            "Knurl.058",
+            "Knurl.059",
+            "Knurl.060",
+            "Knurl.061",
+            "Knurl.062",
+            "Knurl.063",
+            "Knurl.064",
+            "Knurl.065",
+            "Knurl.066",
+            "Knurl.067",
+            "Knurl.068",
+            "Knurl.069",
+            "Knurl.070",
+            "Knurl.071",
+            "Knurl.072",
+            "Knurl.073",
+            "Knurl.074",
+            "Knurl.075",
+            "Knurl.076",
+            "Knurl.077",
+            "Knurl.078",
+            "Knurl.079",
+            "Knurl.080",
+            "Knurl.081",
+            "Knurl.082",
+            "Knurl.083",
+            "Knurl.084",
+            "Knurl.085",
+            "Knurl.086",
+            "Knurl.087",
+            "Knurl.088",
+            "Knurl.089",
+            "Knurl.090",
+            "Knurl.091",
+            "Knurl.092",
+            "Knurl.093",
+            "Knurl.094",
+            "Knurl.095",
+            "Pointer"
+          ],
+          "label": "旋钮总成",
+          "pivot": [
+            -0.5799999982118607,
+            0,
+            1.3532500267028809
+          ],
+          "keys": [
+            {
+              "t": 0.09,
+              "v": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            },
+            {
+              "t": 0.84,
+              "v": [
+                0,
+                0,
+                2.4879,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1
+              ],
+              "ease": [
+                0,
+                1
+              ]
+            }
+          ]
+        }
+      ],
+      "style": "competition",
+      "clean": true,
+      "yaw": [
+        -27,
+        -27
+      ],
+      "pitch": [
+        25,
+        25
+      ],
+      "width": [
+        5.655431200203722,
+        5.655431200203722
+      ],
+      "target": [
+        0.7985458260059165,
+        0.3955947211343849,
+        1.53334324147193
+      ]
+    },
+    {
+      "id": "assembly",
+      "name": "桌面散件自组装",
+      "seconds": 7,
+      "assembly": {
+        "version": 2,
+        "base": "Base",
+        "signature": "0bbd69ae5c811bb85528cee5215140fd1b85c8aa7f9e1e47635154439f5efd02",
+        "frames": 168,
+        "baseMembers": [
+          "Grip",
+          "Tray"
+        ],
+        "order": [
+          "Circuit",
+          "Body",
+          "Key",
+          "Key.001",
+          "Dial"
+        ],
+        "tracks": {
+          "Circuit": {
+            "members": [
+              "Board",
+              "Mount",
+              "Mount.001",
+              "Mount.002",
+              "Mount.003",
+              "IC",
+              "IC.001",
+              "IC.002",
+              "IC.003",
+              "IC.004",
+              "IC.005",
+              "IC.006",
+              "Encoder"
+            ],
+            "direction": "-Z",
+            "start": 13,
+            "steps": 30,
+            "placement": [
+              -4.38,
+              0.42,
+              74
+            ],
+            "pivot": [
+              0,
+              0,
+              0.32749999314546585
+            ],
+            "peak": 1.12
+          },
+          "Body": {
+            "members": [
+              "Housing",
+              "Seat",
+              "Scale",
+              "Scale.001",
+              "Scale.002",
+              "Scale.003",
+              "Scale.004",
+              "Scale.005",
+              "Scale.006",
+              "Scale.007",
+              "Scale.008",
+              "Port",
+              "Port.001",
+              "Port.002",
+              "Port.003",
+              "Port.004",
+              "Port.005",
+              "Port.006",
+              "Port.007",
+              "Port.008",
+              "Port.009",
+              "Port.010",
+              "Port.011",
+              "Port.012",
+              "Port.013",
+              "Port.014",
+              "Port.015",
+              "Port.016",
+              "Port.017",
+              "Port.018",
+              "Port.019",
+              "Port.020",
+              "Port.021",
+              "Port.022",
+              "Port.023",
+              "Port.024",
+              "Port.025",
+              "Port.026",
+              "Port.027",
+              "Port.028",
+              "Port.029",
+              "Port.030",
+              "Port.031",
+              "Port.032",
+              "Port.033",
+              "Port.034",
+              "Port.035",
+              "Port.036",
+              "Port.037",
+              "Port.038",
+              "Port.039",
+              "Port.040",
+              "Port.041",
+              "Port.042",
+              "Port.043",
+              "Port.044",
+              "Port.045",
+              "Port.046",
+              "Port.047",
+              "Port.048",
+              "Port.049",
+              "Indicator"
+            ],
+            "direction": "-Z",
+            "start": 46,
+            "steps": 32,
+            "placement": [
+              4.48,
+              0.25,
+              -68
+            ],
+            "pivot": [
+              0,
+              0,
+              0.375
+            ],
+            "peak": 1.31
+          },
+          "Key": {
+            "members": [
+              "Inset",
+              "Key"
+            ],
+            "direction": "-Z",
+            "start": 81,
+            "steps": 18,
+            "placement": [
+              0.45,
+              -2.67,
+              -21
+            ],
+            "pivot": [
+              1.1900000870227814,
+              -0.7459999918937683,
+              0.9879999794065952
+            ],
+            "peak": 1.54
+          },
+          "Key.001": {
+            "members": [
+              "Inset.001",
+              "Key.001"
+            ],
+            "direction": "-Z",
+            "start": 102,
+            "steps": 19,
+            "placement": [
+              2.01,
+              -2.32,
+              32
+            ],
+            "pivot": [
+              1.1900000870227814,
+              -0.2109999880194664,
+              0.9879999794065952
+            ],
+            "peak": 1.59
+          },
+          "Dial": {
+            "members": [
+              "Index ring",
+              "Wheel",
+              "Cap",
+              "Knurl",
+              "Knurl.001",
+              "Knurl.002",
+              "Knurl.003",
+              "Knurl.004",
+              "Knurl.005",
+              "Knurl.006",
+              "Knurl.007",
+              "Knurl.008",
+              "Knurl.009",
+              "Knurl.010",
+              "Knurl.011",
+              "Knurl.012",
+              "Knurl.013",
+              "Knurl.014",
+              "Knurl.015",
+              "Knurl.016",
+              "Knurl.017",
+              "Knurl.018",
+              "Knurl.019",
+              "Knurl.020",
+              "Knurl.021",
+              "Knurl.022",
+              "Knurl.023",
+              "Knurl.024",
+              "Knurl.025",
+              "Knurl.026",
+              "Knurl.027",
+              "Knurl.028",
+              "Knurl.029",
+              "Knurl.030",
+              "Knurl.031",
+              "Knurl.032",
+              "Knurl.033",
+              "Knurl.034",
+              "Knurl.035",
+              "Knurl.036",
+              "Knurl.037",
+              "Knurl.038",
+              "Knurl.039",
+              "Knurl.040",
+              "Knurl.041",
+              "Knurl.042",
+              "Knurl.043",
+              "Knurl.044",
+              "Knurl.045",
+              "Knurl.046",
+              "Knurl.047",
+              "Knurl.048",
+              "Knurl.049",
+              "Knurl.050",
+              "Knurl.051",
+              "Knurl.052",
+              "Knurl.053",
+              "Knurl.054",
+              "Knurl.055",
+              "Knurl.056",
+              "Knurl.057",
+              "Knurl.058",
+              "Knurl.059",
+              "Knurl.060",
+              "Knurl.061",
+              "Knurl.062",
+              "Knurl.063",
+              "Knurl.064",
+              "Knurl.065",
+              "Knurl.066",
+              "Knurl.067",
+              "Knurl.068",
+              "Knurl.069",
+              "Knurl.070",
+              "Knurl.071",
+              "Knurl.072",
+              "Knurl.073",
+              "Knurl.074",
+              "Knurl.075",
+              "Knurl.076",
+              "Knurl.077",
+              "Knurl.078",
+              "Knurl.079",
+              "Knurl.080",
+              "Knurl.081",
+              "Knurl.082",
+              "Knurl.083",
+              "Knurl.084",
+              "Knurl.085",
+              "Knurl.086",
+              "Knurl.087",
+              "Knurl.088",
+              "Knurl.089",
+              "Knurl.090",
+              "Knurl.091",
+              "Knurl.092",
+              "Knurl.093",
+              "Knurl.094",
+              "Knurl.095",
+              "Pointer"
+            ],
+            "direction": "-Z",
+            "start": 124,
+            "steps": 34,
+            "placement": [
+              -1.51,
+              -2.76,
+              133
+            ],
+            "pivot": [
+              -0.5799999982118607,
+              0,
+              1.0349999852478504
+            ],
+            "peak": 1.91
+          }
+        },
+        "blur": true
+      },
+      "clean": true,
+      "width": [
+        8.9,
+        8.9
+      ],
+      "yaw": [
+        -5,
+        -5
+      ],
+      "pitch": [
+        56,
+        56
+      ],
+      "target": [
+        0,
+        0,
+        0.38
+      ],
+      "style": "nordic",
+      "worktop": true
+    },
+    {
+      "id": "complete",
+      "name": "整机展示",
+      "seconds": 2,
+      "clean": true,
+      "ease": "cinematic",
+      "width": [
+        3.98,
+        3.72
+      ],
+      "yaw": [
+        -21,
+        -14
+      ],
+      "pitch": [
+        19,
+        16
+      ],
+      "lens": [
+        75,
+        80
+      ],
+      "sweep": 450,
+      "style": "nocturne"
+    }
+  ]
+}

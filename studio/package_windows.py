@@ -51,6 +51,7 @@ def main():
     shutil.copy2(ROOT / "LICENSE", release)
     shutil.copy2(ROOT / "studio/README.md", release / "Studio.md")
     shutil.copy2(ROOT / "studio/ASSEMBLY.md", release / "ASSEMBLY.md")
+    shutil.copy2(ROOT / "studio/WORKSPACE.md", release / "WORKSPACE.md")
     notice = release / "licenses"
     notice.mkdir(exist_ok=True)
     shutil.copy2(Path(sys.base_prefix) / "LICENSE.txt", notice / "Python.txt")

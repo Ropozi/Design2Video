@@ -17,11 +17,12 @@ if (Path(__file__).parent / "_deps").is_dir():
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 if __package__:
-    from . import assembly, editorial, graphics, pitch, spatial
+    from . import assembly, editorial, graphics, keyframes, pitch, spatial
 else:
     import assembly
     import editorial
     import graphics
+    import keyframes
     import pitch
     import spatial
 
@@ -151,6 +152,7 @@ def load(path, *, planning=False):
     else:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     check(isinstance(data, dict), "Expected project object")
+    keyframes.validate_state(data.get("sceneState", {}))
     if planning:
         data["shots"] = [{"id": "inspect", "seconds": 2}]
     model = data.get("model")
@@ -263,6 +265,7 @@ def load(path, *, planning=False):
         validate_look(shot)
         graphics.validate(shot)
         assembly.validate(shot)
+        keyframes.validate(shot)
         pitch.validate(data, shot, path.parent, validate_look)
         for key in (
             "pitch",
@@ -285,7 +288,8 @@ def load(path, *, planning=False):
             f"{name}: invalid framing",
         )
         check(
-            all(0 < x < 90 for x in shot.get("pitch", [])), "Use pitch between 0 and 90"
+            all(-90 <= x <= 90 for x in shot.get("pitch", [])),
+            "Use pitch between -90 and 90",
         )
         check(
             all(10 <= x <= 300 for x in shot.get("lens", [])),
@@ -329,6 +333,11 @@ def save(path, data):
 
 def geometry(job, shot):
     return {
+        **(
+            {"hidden": job["sceneState"]["hidden"]}
+            if job.get("sceneState", {}).get("hidden")
+            else {}
+        ),
         **({"space": job["space"]} if job.get("space") else {}),
         **(
             {"auto_materials": job["auto_materials"]}

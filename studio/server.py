@@ -30,6 +30,7 @@ sys.path.insert(0, str(WEB.parents[1] / "design2video" / "scripts"))
 import assembly
 import d2v
 import director
+import keyframes
 
 if FROZEN:
     d2v.HERE = ROOT / "design2video" / "scripts"
@@ -61,6 +62,7 @@ HOME = (
 )
 MODES = {"film": "film.mp4", "board": "board.jpg", "poster": "cover.png"}
 KEYS = {
+    "sceneState",
     "model",
     "size",
     "fps",
@@ -73,6 +75,7 @@ KEYS = {
     "materials",
 }
 SHOT = {
+    "tracks",
     "assembly",
     "worktop",
     "id",
@@ -492,6 +495,11 @@ def assembly_plan(body):
 
 
 def dispatch(route, body):
+    if route == "/api/explode":
+        model = body["model"]
+        locked = body.get("locked", [])
+        require(keyframes.names(locked), "锁定列表无效")
+        return keyframes.explode(preview(model), model, body.get("distance", 1), locked)
     if route == "/api/assembly":
         return assembly_plan(body)
     if route == "/api/direct":

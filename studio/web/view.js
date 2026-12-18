@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { sample, transform } from "./tracks.js";
 import { continuousPose } from "./motion.js";
 
 const rad = (a) => (a * Math.PI) / 180;
@@ -46,7 +47,7 @@ export function cameraPose(shot, t, aspect = 16 / 9) {
   };
 }
 
-export function makeView(canvas, onPick, onOrbit) {
+export function makeView(canvas, onPick, onOrbit, onBox) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -97,10 +98,61 @@ export function makeView(canvas, onPick, onOrbit) {
     drag = null,
     pose,
     orbit = null,
-    selection,
-    helper,
     lastPaint;
   const meshes = [];
+  // A non-rendered group supplies bounds only. Do not reparent the product.
+  const selectionBounds = new T.Group();
+  const outline = new T.BoxHelper(selectionBounds, 0xc4f479);
+  outline.visible = false;
+  scene.add(outline);
+  let enabled = false,
+    isolated = null,
+    locked = new Set(),
+    selection = [],
+    pickPivot = false;
+  let light = false,
+    heavy = false,
+    quality = "auto",
+    timer = 0,
+    navigating = false;
+  let manual = false,
+    stats = {};
+  function qualityMode(active) {
+    const next =
+      active && (quality === "light" || (quality === "auto" && heavy));
+    if (next === light) return;
+    light = next;
+    renderer.shadowMap.enabled = !light;
+    renderer.setPixelRatio(
+      light ? 0.65 : Math.min(window.devicePixelRatio, 1.5),
+    );
+    document.getElementById("lod").hidden = !light;
+  }
+  function interact() {
+    navigating = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      navigating = false;
+      if (light && model) onOrbit(false);
+    }, 190);
+  }
+  function tracks(list, t) {
+    if (!list?.length && !manual) return;
+    const targets = new Map();
+    for (const tr of list || []) {
+      const m = model.matrix.clone();
+      transform(m, model.matrix.clone(), tr.pivot, sample(tr, t));
+      for (const n of tr.members) targets.set(n, m);
+    }
+    for (const m of meshes) {
+      const delta = targets.get(m.userData.studioPart);
+      m.matrix.copy(m.rest);
+      if (delta) m.matrix.premultiply(delta);
+      m.matrixWorldNeedsUpdate = true;
+    }
+    manual = !!list?.length;
+    model.updateMatrixWorld(true);
+  }
   const bindings = new WeakMap();
   let applied = null;
   function assemble(plan, t) {
@@ -115,7 +167,11 @@ export function makeView(canvas, onPick, onOrbit) {
       bindings.set(plan, byName);
     }
     const smooth = plan?.version === 2;
-    const tick = smooth ? t * plan.frames : plan ? Math.round(t * (plan.frames - 1)) : 0;
+    const tick = smooth
+      ? t * plan.frames
+      : plan
+        ? Math.round(t * (plan.frames - 1))
+        : 0;
     const previous = applied?.plan === plan ? applied?.tick : undefined;
     const poses = new Map();
     if (applied?.plan === plan && applied?.tick === tick) return;
@@ -124,13 +180,20 @@ export function makeView(canvas, onPick, onOrbit) {
       if (track) {
         // Evaluate a moving group once. Skip groups still resting on the
         // table or already seated, including when scrubbing backwards.
-        if (smooth && previous !== undefined &&
+        if (
+          smooth &&
+          previous !== undefined &&
           (Math.max(tick, previous) <= track.start ||
-           Math.min(tick, previous) >= track.start + track.steps)) continue;
+            Math.min(tick, previous) >= track.start + track.steps)
+        )
+          continue;
         if (!poses.has(track))
-          poses.set(track, smooth
-            ? continuousPose(track, tick)
-            : track.keys[clip(tick - track.start, 0, track.keys.length - 1)]);
+          poses.set(
+            track,
+            smooth
+              ? continuousPose(track, tick)
+              : track.keys[clip(tick - track.start, 0, track.keys.length - 1)],
+          );
         const [dx, dy, dz, yaw] = poses.get(track);
         obj.matrix
           .makeRotationY(rad(yaw))
@@ -140,7 +203,6 @@ export function makeView(canvas, onPick, onOrbit) {
       obj.matrixWorldNeedsUpdate = true;
     }
     model.updateMatrixWorld(true);
-    helper?.update();
     applied = plan ? { plan, tick } : null;
   }
   const draw = () => renderer.render(scene, camera);
@@ -163,8 +225,16 @@ export function makeView(canvas, onPick, onOrbit) {
       });
     }
   }
-  function render(project, shot, t, small = false, motionTime = t) {
+  function render(
+    project,
+    shot,
+    t,
+    small = false,
+    motionTime = t,
+    playing = false,
+  ) {
     if (!model) return;
+    qualityMode(!small && (playing || navigating));
     const w = small ? 224 : canvas.clientWidth,
       h = small
         ? Math.round((224 * project.size[1]) / project.size[0])
@@ -194,7 +264,8 @@ export function makeView(canvas, onPick, onOrbit) {
         top: span / 2 / ratio,
         bottom: -span / 2 / ratio,
       });
-    const [x, y, z] = shot.target || [0, 0, height];
+    const [x, y, z] = pose.target || shot.target || [0, 0, height];
+    pose.target = [x, y, z];
     const right = new T.Vector3(Math.cos(a), 0, -Math.sin(a));
     const look = new T.Vector3(x, z + pose.lift, -y).addScaledVector(
       right,
@@ -222,7 +293,26 @@ export function makeView(canvas, onPick, onOrbit) {
     fill.color.setHex(style === "nocturne" ? 0xffb77a : 0xffffff);
     strip.position.set(-5 + 10 * pose.time, 4.6, -2.4);
     strip.intensity = pose.sweep / 640;
-    assemble(shot.assembly, motionTime);
+    // Clear the previous rig before writing the new one, even on a cut.
+    if (shot.tracks?.length) {
+      assemble(null, 0);
+      tracks(shot.tracks, t);
+    } else {
+      tracks(null, t);
+      assemble(shot.assembly, motionTime);
+    }
+    const hidden = new Set(project.sceneState?.hidden);
+    locked = new Set(project.sceneState?.locked);
+    const pixels = h / pose.width;
+    for (const m of meshes) {
+      const name = m.userData.studioPart;
+      m.visible =
+        !hidden.has(name) &&
+        (!enabled || small || !isolated || isolated.has(name)) &&
+        !(light && m.radius * pixels < 0.55 && !selectedSet.has(name));
+    }
+    updateOutline(small);
+    plane.visible = Math.min(...(shot.pitch || [32])) > 0 && pose.pitch > 0;
     if (shot.worktop) scene.background.setHex(0xc4a685);
     paint(project, shot);
     draw();
@@ -244,6 +334,8 @@ export function makeView(canvas, onPick, onOrbit) {
     model = gltf.scene;
     scene.add(model);
     meshes.length = 0;
+    manual = false;
+    isolated = null;
     lastPaint = null;
     model.traverse((obj) => {
       if (obj.isMesh) {
@@ -262,95 +354,245 @@ export function makeView(canvas, onPick, onOrbit) {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(mesh.rest);
     }
+    let faces = 0;
+    const scale = new T.Vector3();
+    for (const m of meshes) {
+      const g = m.geometry;
+      faces += (g.index || g.attributes.position).count / 3;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      if (!g.boundingBox) g.computeBoundingBox();
+      m.radius =
+        g.boundingSphere.radius * scale.setFromMatrixScale(m.rest).length();
+    }
+    heavy = faces > 250000 || meshes.length > 400;
+    stats = { faces: Math.round(faces), heavy };
     applied = null;
     const box = new T.Box3().setFromObject(model);
     height = (box.max.y + box.min.y) / 2;
     orbit = null;
   }
-  function highlight(name) {
-    if (helper) {
-      scene.remove(helper);
-      helper.geometry.dispose();
-      helper.material.dispose();
-      helper = null;
-    }
-    selection = meshes.find((m) => m.userData.studioPart === name);
-    if (selection) {
-      helper = new T.BoxHelper(selection, 0xc4f479);
-      scene.add(helper);
-    }
+  let selectedSet = new Set();
+  function updateOutline(small) {
+    selectionBounds.children = selection.filter((m) => m.visible);
+    outline.visible = !small && selectionBounds.children.length > 0;
+    if (outline.visible) outline.update();
+  }
+  function highlight(names) {
+    selectedSet = new Set(Array.isArray(names) ? names : names ? [names] : []);
+    selection = meshes.filter((m) => selectedSet.has(m.userData.studioPart));
+    updateOutline(false);
     if (camera && model) draw();
   }
+  function navigate(patch) {
+    if (!pose) return;
+    orbit = { ...orbit, ...patch };
+    onOrbit(true);
+  }
+  function projectPoint([x, y, z]) {
+    if (!camera) return null;
+    const v = new T.Vector3(x, z, -y).project(camera);
+    return [
+      ((1 + v.x) * canvas.clientWidth) / 2,
+      ((1 - v.y) * canvas.clientHeight) / 2,
+      v.z,
+    ];
+  }
+  function focus(names) {
+    if (!camera) return;
+    const include = new Set(names);
+    const box = new T.Box3();
+    for (const m of meshes)
+      if (m.visible && (!include.size || include.has(m.userData.studioPart)))
+        box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
+    if (box.isEmpty()) return;
+    const v = box.getCenter(new T.Vector3());
+    navigate({
+      target: [v.x, -v.z, v.y],
+      width: clip(box.getSize(new T.Vector3()).length() * 1.18, 0.08, 40),
+    });
+  }
+  function shift(p, dx, dy) {
+    const a = rad(p.yaw),
+      b = rad(p.pitch),
+      k = p.width / canvas.clientHeight;
+    const [x, y, z] = p.target;
+    return [
+      x - k * (dx * Math.cos(a) + dy * Math.sin(a) * Math.sin(b)),
+      y + k * (-dx * Math.sin(a) + dy * Math.cos(a) * Math.sin(b)),
+      z + k * dy * Math.cos(b),
+    ];
+  }
+  const marquee = document.createElement("div");
+  marquee.id = "marquee";
+  marquee.hidden = true;
+  canvas.parentNode.append(marquee);
+  function inRectangle(box, crossing) {
+    const hits = new Set(),
+      v = new T.Vector3();
+    for (const m of meshes) {
+      const name = m.userData.studioPart;
+      if (!m.visible || locked.has(name)) continue;
+      const { min, max } = m.geometry.boundingBox;
+      let left = Infinity,
+        right = -Infinity,
+        top = Infinity,
+        bottom = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        v.set(
+          i & 1 ? min.x : max.x,
+          i & 2 ? min.y : max.y,
+          i & 4 ? min.z : max.z,
+        )
+          .applyMatrix4(m.matrixWorld)
+          .project(camera);
+        const x = ((1 + v.x) * canvas.clientWidth) / 2,
+          y = ((1 - v.y) * canvas.clientHeight) / 2;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+      if (
+        crossing
+          ? left <= box.x2 &&
+            right >= box.x1 &&
+            top <= box.y2 &&
+            bottom >= box.y1
+          : left >= box.x1 &&
+            right <= box.x2 &&
+            top >= box.y1 &&
+            bottom <= box.y2
+      )
+        hits.add(name);
+    }
+    return [...hits];
+  }
+  canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onpointerdown = (e) => {
-    if (!model || !pose) return;
+    if (!model || !pose || e.button > 2) return;
+    e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     drag = {
       x: e.clientX,
       y: e.clientY,
-      yaw: pose.yaw,
-      pitch: pose.pitch,
-      width: pose.width,
+      button: e.button,
+      pan: e.button === 1 || (e.shiftKey && e.button === 2),
+      p: { ...pose },
     };
   };
   canvas.onpointermove = (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x,
-      dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) < 3) return;
+      dy = e.clientY - drag.y,
+      p = drag.p;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
     drag.moved = true;
-    orbit = {
-      yaw: clip(drag.yaw - dx * 0.35, -180, 180),
-      pitch: clip(drag.pitch + dy * 0.3, 1, 89),
-      width: drag.width,
-    };
-    onOrbit(orbit);
+    if (enabled && drag.button === 0) {
+      if (pickPivot) return;
+      const r = canvas.getBoundingClientRect();
+      const x1 = Math.min(drag.x, e.clientX) - r.left,
+        y1 = Math.min(drag.y, e.clientY) - r.top;
+      const w = Math.abs(dx),
+        h = Math.abs(dy);
+      drag.rect = { x1, y1, x2: x1 + w, y2: y1 + h };
+      drag.crossing = dx < 0;
+      marquee.hidden = false;
+      marquee.classList.toggle("crossing", drag.crossing);
+      Object.assign(marquee.style, {
+        left: x1 + "px",
+        top: y1 + "px",
+        width: w + "px",
+        height: h + "px",
+      });
+      return;
+    }
+    interact();
+    navigate(
+      drag.pan
+        ? { target: shift(p, dx, dy) }
+        : {
+            yaw: ((((p.yaw - dx * 0.35 + 540) % 360) + 360) % 360) - 180,
+            pitch: clip(p.pitch + dy * 0.3, -89.99, 89.99),
+          },
+    );
   };
-  canvas.onpointercancel = () => (drag = null);
+  canvas.onpointercancel = canvas.onlostpointercapture = () => {
+    drag = null;
+    marquee.hidden = true;
+  };
   canvas.onpointerup = (e) => {
     if (!drag) return;
-    if (!drag.moved) {
-      const r = canvas.getBoundingClientRect();
-      ray.setFromCamera(
-        new T.Vector2(
-          ((e.clientX - r.left) / r.width) * 2 - 1,
-          1 - ((e.clientY - r.top) / r.height) * 2,
-        ),
-        camera,
-      );
-      const hit = ray.intersectObjects(meshes, false)[0];
-      onPick(hit?.object.userData.studioPart || null);
+    if (drag.rect && camera) {
+      const hits = inRectangle(drag.rect, drag.crossing);
+      drag = null;
+      marquee.hidden = true;
+      onBox(hits, e);
+      return;
     }
+    const click = !drag.moved && drag.button === 0;
     drag = null;
+    if (!click || !camera) return;
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(
+      new T.Vector2(
+        (2 * (e.clientX - r.left)) / r.width - 1,
+        1 - (2 * (e.clientY - r.top)) / r.height,
+      ),
+      camera,
+    );
+    const hit = ray.intersectObjects(
+      meshes.filter(
+        (m) => m.visible && (pickPivot || !locked.has(m.userData.studioPart)),
+      ),
+      false,
+    )[0];
+    const v = hit?.point;
+    onPick(
+      hit?.object.userData.studioPart || null,
+      e,
+      v ? [v.x, -v.z, v.y] : null,
+    );
   };
-  canvas.addEventListener(
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      if (!pose) return;
-      orbit = {
-        yaw: pose.yaw,
-        pitch: pose.pitch,
-        width: clip(pose.width * Math.exp(e.deltaY * 0.001), 0.4, 15),
-      };
-      onOrbit(orbit);
-    },
-    { passive: false },
-  );
+  canvas.onwheel = (e) => {
+    e.preventDefault();
+    if (!pose) return;
+    interact();
+    const width = clip(pose.width * Math.exp(e.deltaY * 0.001), 0.08, 40);
+    const r = canvas.getBoundingClientRect(),
+      f = width / pose.width - 1;
+    navigate({
+      width,
+      target: shift(
+        pose,
+        (e.clientX - r.left - r.width / 2) * f,
+        (e.clientY - r.top - r.height / 2) * f,
+      ),
+    });
+  };
   return {
     load,
     render,
     highlight,
+    projectPoint,
+    navigate,
+    focus,
+    pose: () => pose,
+    stats: () => stats,
+    options(opts) {
+      enabled = opts.enabled;
+      isolated = opts.isolated;
+      quality = opts.quality;
+      pickPivot = opts.pickPivot;
+    },
     reset() {
       orbit = null;
     },
     orbit: () => orbit,
     thumb(project, shot) {
-      if (helper) helper.visible = false;
       const saved = orbit;
       orbit = null;
       render(project, shot, shot.assembly ? 0 : 0.5, true);
       orbit = saved;
-      if (helper) helper.visible = true;
       const c = document.createElement("canvas");
       c.width = 224;
       c.height = 126;

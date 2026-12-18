@@ -4,9 +4,15 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.9.3/Design2Video-Studio-0.9.3-Windows-x64.zip) · [v0.9.3 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.9.3) · [工作台手册](studio/README.md) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.10.0/Design2Video-Studio-0.10.0-Windows-x64.zip) · [v0.10.0 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.10.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
-![Design2Video Studio 主界面，左侧分镜，中间成片和三维视图，右侧相机参数，下方镜头时间轴](docs/studio.png)
+![Design2Video Studio 三维场景编辑，左侧零件树，中间为 Dial 展开状态，右侧变换和动画曲线，下方是五条独立轨道](docs/workspace.png)
+
+## v0.10.0 · 三维场景与动画工作区
+
+[观看 13 秒 Dial 样片 · 1080p](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.10.0/Dial-Workspace.mp4) · [编辑手册](studio/WORKSPACE.md) · [可编辑的 13 秒 Dial 工程](design2video/assets/workspace.json)
+
+打开 Studio，在项目菜单中打开便携包里的 `_internal/design2video/assets/workspace.json`。等模型载入后按 E 进入场景编辑。右键旋转，中键平移，滚轮缩放。支持层级树和图层、可见性和锁定、导航立方体、框选、XYZ 手柄、表面拾取轴心。时间轴按镜头管理多条零件轨道，支持拖动关键帧、调整区间曲线、自动爆炸和逐件装配。F 全屏，Tab 收起侧栏。
 
 ## v0.9.3 · 丝滑装配
 
@@ -442,7 +448,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.9.3 支持静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.10.0 支持镜头内的零件变换轨道、静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 

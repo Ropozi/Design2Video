@@ -5,6 +5,7 @@ export function assemblyDialog({
   endBtns,
   project,
   selected,
+  append = false,
   html,
   icon,
   apply,
@@ -18,10 +19,17 @@ export function assemblyDialog({
     "+Y": "从前向后",
     "-Y": "从后向前",
   };
-  const current = selected?.assembly ? selected : project.shots.find((s) => s.assembly);
+  const current = selected?.assembly
+    ? selected
+    : append
+      ? null
+      : project.shots.find((s) => s.assembly);
   const existing = current?.assembly;
   const seconds = (s) => Math.round(s.seconds * project.fps) / project.fps;
-  const reserved = project.shots.reduce((t, s) => s === current ? t : t + seconds(s), 0);
+  const reserved = project.shots.reduce(
+    (t, s) => (s === current ? t : t + seconds(s)),
+    0,
+  );
   const directions = new Map();
   let order = [],
     base,
@@ -119,7 +127,7 @@ export function assemblyDialog({
       </select></label>
       <label class="row">总时长（秒）<input type="number" min="3" max="1500" step="0.1" id="assemblySeconds" value="${+duration.toFixed(3)}"></label>
       <div class="row">拖动排序 · 进件方向<em id="assemblyCount"></em></div>
-      <div id="assemblyRows"></div><p class="note">${existing ? "更新装配动作，保留其他镜头。" : "含收尾整机特写，应用后替换当前分镜。"}可撤销。顺序为展示建议，未进行装配工艺或碰撞验证。</p>
+      <div id="assemblyRows"></div><p class="note">${existing ? "更新装配动作，保留其他镜头。" : append ? "在本镜后插入装配与整机特写，保留原分镜。" : "含收尾整机特写，应用后替换当前分镜。"}可撤销。顺序为展示建议，未进行装配工艺或碰撞验证。</p>
       ${endBtns(existing ? "应用装配顺序" : "生成并预览", "buildAssembly")}`,
     );
     const motion = get("assemblyMotion");
@@ -146,6 +154,8 @@ export function assemblyDialog({
     button.onclick = async () => {
       button.disabled = true;
       try {
+        if (append && !current && project.shots.length > 62)
+          return toast("需要为装配和收尾留出两个镜头");
         const shots = await api("assembly", {
           model: project.model,
           aspect: project.size[0] / project.size[1],
@@ -160,9 +170,24 @@ export function assemblyDialog({
         });
         if (!button.isConnected || !get("modal").open) return;
         get("modal").close();
+        if (!current && append) {
+          const clips = project.shots.slice(),
+            target = clips.indexOf(selected) + 1;
+          const suffix = crypto.randomUUID().slice(0, 8);
+          for (const shot of shots) shot.id += "_" + suffix;
+          clips.splice(target, 0, ...shots);
+          return apply(clips, target);
+        }
         if (!current) return apply(shots, 0);
-        const updated = { ...current, assembly: shots[0].assembly, seconds: shots[0].seconds };
-        apply(project.shots.map((s) => s === current ? updated : s), project.shots.indexOf(current));
+        const updated = {
+          ...current,
+          assembly: shots[0].assembly,
+          seconds: shots[0].seconds,
+        };
+        apply(
+          project.shots.map((s) => (s === current ? updated : s)),
+          project.shots.indexOf(current),
+        );
       } catch (err) {
         toast(err.message);
       } finally {

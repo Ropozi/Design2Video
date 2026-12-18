@@ -15,6 +15,7 @@ import cinema
 import finishes
 import framing
 import interior
+import keyframes
 import rhino_bridge
 import sections
 import semantics
@@ -216,7 +217,7 @@ def import_model():
     if (
         job.get("web_preview")
         or job["mode"] == "inspect"
-        or any("assembly" in s for s in job["shots"])
+        or any("assembly" in s or s.get("tracks") for s in job["shots"])
     ):
         assembly.record({o.name: o for o in scene.objects if o != root}, info)
     (out / "model.json").write_text(
@@ -295,6 +296,10 @@ if job["mode"] == "handoff":
     sys.exit(0)
 if job["mode"] == "inspect":
     sys.exit(0)
+for name in job.get("sceneState", {}).get("hidden", []):
+    if name not in objects or objects[name].type != "MESH":
+        raise ValueError("隐藏零件与模型不匹配")
+    objects[name].hide_render = True
 cam, rig = studio()
 room = None
 if job.get("space"):
@@ -325,6 +330,10 @@ for shot in job["shots"]:
             shot.get("sweep", 0),
         )
     )
+    if rig:
+        # Hide the ground throughout views crossing the horizon. Otherwise
+        # cameras below the product would render the underside of the stage.
+        rig[0].hide_render = min(shot.get("pitch", [32])) <= 0
     if shot.get("worktop") and rig:
         cinema.worktop(rig[0], material)
     scene.frame_start, scene.frame_end = 1, shot["frames"]
@@ -353,8 +362,17 @@ for shot in job["shots"]:
         if "assembly" in shot
         else None
     )
+    if shot.get("tracks"):
+        motion = keyframes.TrackRig(
+            scene,
+            objects,
+            shot["tracks"],
+            json.loads((out / "model.json").read_text(encoding="utf8")),
+        )
     scene.render.use_motion_blur = bool(
-        motion and shot["assembly"]["version"] == 2 and shot["assembly"].get("blur")
+        "assembly" in shot
+        and shot["assembly"]["version"] == 2
+        and shot["assembly"].get("blur")
     )
     if scene.render.use_motion_blur:
         scene.render.motion_blur_shutter = 0.22
@@ -429,7 +447,7 @@ for shot in job["shots"]:
         for obj, (base, delta) in offsets.items():
             obj.location = base + delta * at("spread", 0)
             obj.keyframe_insert("location", frame=frame)
-    if motion:
+    if "assembly" in shot:
         motion.verify(scene, folder)
     scene.render.filepath = str(folder / "f_")
     scene.frame_set(1)

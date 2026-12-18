@@ -1,3 +1,4 @@
+import { workspace } from "./workspace.js";
 import { assemblyDialog } from "./assembly.js";
 import { icons } from "./icons.js";
 import { makeView } from "./view.js";
@@ -234,7 +235,7 @@ function restore(source, dest) {
   persist();
   scheduleThumb();
   refresh();
-  switchMode(videoURL() ? "video" : "mesh");
+  switchMode(!editor.active() && videoURL() ? "video" : "mesh");
 }
 function change(fn, mesh = true) {
   pause();
@@ -249,6 +250,7 @@ function change(fn, mesh = true) {
 $("undo").onclick = () => restore(history, future);
 $("redo").onclick = () => restore(future, history);
 function boot(p, key, initial = false) {
+  editor.reset();
   pause();
   project = copy(p);
   id = key || uid();
@@ -296,6 +298,7 @@ function paintRange(el) {
   );
 }
 function refresh() {
+  editor.update();
   $("name").textContent = project.name;
   $("format").textContent = project.size.join(" × ");
   $("fps").textContent = project.fps + " FPS";
@@ -323,15 +326,27 @@ new ResizeObserver(() => {
 function renderMesh() {
   if (!view || loaded !== project.model || mode !== "mesh") return;
   const count = Math.round(duration(shot()) * project.fps);
-  const s = shot();
+  const s = editor.live(shot());
   if (s.assembly?.version === 2) {
     // Camera keys span the first and last frame. Motion ticks measure
     // elapsed time so the same instant aligns at 24, 30 and 60 fps.
     const elapsed = playing ? (time - start()) * project.fps : frame() - 1;
-    view.render(project, s, limit(elapsed / (count - 1), 0, 1), false, elapsed / count);
+    view.render(
+      project,
+      s,
+      limit(elapsed / (count - 1), 0, 1),
+      false,
+      elapsed / count,
+      playing,
+    );
   } else {
-    view.render(project, s, s.assembly ? (frame() - 1) / (count - 1) : local());
+    const t =
+      s.assembly || (s.tracks && !playing)
+        ? (frame() - 1) / (count - 1)
+        : local();
+    view.render(project, s, t, false, t, playing);
   }
+  editor.sync();
 }
 function busy() {
   $("busy").hidden = mode === "video" || loaded === project.model;
@@ -352,7 +367,8 @@ async function loadMesh() {
     if (!view)
       view = makeView(
         $("canvas"),
-        (name) => {
+        (name, event, point) => {
+          if (editor.active()) return editor.pick(name, event, point);
           part = name;
           view.highlight(name);
           if (name) {
@@ -362,16 +378,18 @@ async function loadMesh() {
           library();
           inspector();
         },
-        () => {
-          pause();
+        (moved) => {
+          if (moved) pause();
           renderMesh();
-          $("viewTools").hidden = false;
+          if (moved) $("viewTools").hidden = false;
         },
+        (names, e) => editor.box(names, e),
       );
     await view.load(key);
     if (project.model !== key) return;
     loaded = key;
-    view.highlight(part);
+    editor.inventory(data);
+    if (!editor.active()) view.highlight(part);
     renderMesh();
     scheduleThumb();
     if (lib === "models") library();
@@ -393,6 +411,7 @@ async function loadMesh() {
 function switchMode(next) {
   if (next === "video" && !videoURL()) return exportDialog("board");
   pause();
+  if (next === "video" && editor.active()) editor.toggle(false);
   mode = next;
   $("canvas").hidden = mode !== "mesh";
   movie.hidden = mode !== "video";
@@ -409,8 +428,9 @@ function switchMode(next) {
     renderMesh();
     scheduleThumb();
   }
-  $("footerNote").textContent =
-    mode === "mesh"
+  $("footerNote").textContent = editor.active()
+    ? "右键旋转 · 中键平移 · Ctrl 加选 · Tab 收起侧栏"
+    : mode === "mesh"
       ? "拖拽环绕 · 滚轮缩放 · 点选零件  /  材质与光照为近似预览"
       : "本地项目  /  " +
         (videoURL() === "/orris.mp4" ? "示例实渲" : "渲染成片");
@@ -441,6 +461,7 @@ $("apply").onclick = () => {
   change(() => {
     for (const k of ["yaw", "pitch", "width"])
       shot()[k][end] = Number(pose[k].toFixed(2));
+    if (pose.target) shot().target = pose.target.slice();
     time = start() + (end ? duration(shot()) - 1 / project.fps : 0);
     view.reset();
   });
@@ -449,7 +470,10 @@ $("apply").onclick = () => {
 };
 $("fullscreen").onclick = async () => {
   if (document.fullscreenElement) await document.exitFullscreen();
-  else await $("center").requestFullscreen();
+  else
+    await (
+      editor.active() ? document.documentElement : $("center")
+    ).requestFullscreen();
 };
 document.onfullscreenchange = () =>
   ($("fullscreen").innerHTML = icon(
@@ -482,6 +506,7 @@ function seek(t) {
   if (ix === -1) ix = project.shots.length - 1;
   if (index !== ix) {
     index = ix;
+    editor.update();
     end = 0;
     view?.reset();
     $("viewTools").hidden = true;
@@ -504,10 +529,12 @@ function pick(n, seekTo = 0) {
   inspector();
 }
 function pause() {
+  const redraw = playing && mode === "mesh";
   playing = false;
   movie.pause();
   cancelAnimationFrame(raf);
   $("play").innerHTML = icon("Play");
+  if (redraw) renderMesh();
 }
 function tick(now) {
   if (!playing) return;
@@ -727,6 +754,8 @@ for (const root of [$("clips"), $("libBody")]) {
       } else pick(+s.dataset.shot);
     }
     if (b?.dataset.part) {
+      if (project.sceneState?.locked?.includes(b.dataset.part))
+        return toast("请先在场景编辑中解锁零件");
       part = b.dataset.part;
       tab = "material";
       switchMode("mesh");
@@ -846,8 +875,8 @@ function inspector() {
   if (tab === "camera") {
     content += `<div class="block"><div class="seg" id="ends">${btn("", "起始帧", "from", active(end, 0))}${btn("", "结束帧", "to", active(end, 1))}</div>
     ${param("yaw", "水平角", s.yaw[end], -180, 180, 1, "°")}
-    ${param("pitch", "俯仰角", s.pitch[end], 1, 89, 1, "°")}
-    ${param("width", "视野", s.width[end], 0.4, 15, 0.01)}
+    ${param("pitch", "俯仰角", s.pitch[end], -90, 90, 1, "°")}
+    ${param("width", "视野", s.width[end], 0.08, 40, 0.01)}
     ${s.lens ? param("lens", "焦距", s.lens[end], 12, 180, 1, "mm") : ""}
     ${param("shift", "偏移", s.shift || 0, -0.4, 0.4, 0.005)}
     <label class="row"><span>运镜曲线</span><select id="ease">${opts({ cinematic: "电影缓动", smooth: "平滑", linear: "线性" }, s.ease || "smooth")}</select></label>
@@ -864,6 +893,7 @@ function inspector() {
       .join("")}</div>
    ${param("sweep", "扫光", s.sweep || 0, 0, 1500, 10, "W")}<p class="note">在三维视图中拖动时间轴查看扫光方向。最终阴影和反射请用分镜渲染确认。</p></div>`;
   } else if (tab === "material") {
+    if (project.sceneState?.locked?.includes(part)) part = null;
     const spec = project.materials?.[part];
     content += `<div class="block"><h3>零件材质</h3><select id="partList" style="width:100%"><option value="">${parts.length ? "选择零件或点选模型" : "读取模型中…"}</option>${parts.map((n) => `<option value="${html(n)}" ${selection(n, part)}>${html(n)}</option>`).join("")}</select>
     <p class="note" style="margin:10px 0">材质应用到当前产品的全部镜头。</p>
@@ -986,6 +1016,10 @@ ins.onchange = (e) => {
   }
   if (input.id === "partList") {
     part = input.value || null;
+    if (project.sceneState?.locked?.includes(part)) {
+      toast("请先在场景编辑中解锁零件");
+      part = null;
+    }
     view?.highlight(part);
     inspector();
     library();
@@ -1026,7 +1060,13 @@ function scheduleThumb() {
       return;
     }
     const key = (s) =>
-      json([project.model, project.style, project.materials, s]);
+      json([
+        project.model,
+        project.style,
+        project.materials,
+        project.sceneState?.hidden,
+        s,
+      ]);
     const pending = [shot(), ...project.shots].find(
       (s) => thumbSignatures[s.id] !== key(s),
     );
@@ -1082,8 +1122,10 @@ async function projectMenu() {
   );
 }
 $("project").onclick = projectMenu;
-$("assembly").onclick = () =>
-  assemblyDialog({
+$("assembly").onclick = () => {
+  if (project.sceneState?.locked?.length)
+    return toast("开始自动装配前请先解锁零件");
+  return assemblyDialog({
     api,
     openDialog,
     endBtns,
@@ -1092,6 +1134,7 @@ $("assembly").onclick = () =>
     icon,
     toast,
     selected: shot(),
+    append: editor.active(),
     apply(shots, target) {
       change(() => {
         project.shots = shots;
@@ -1111,6 +1154,7 @@ $("assembly").onclick = () =>
       toast("自组装已生成，可拖动时间轴检查落位");
     },
   });
+};
 $("direct").onclick = () =>
   openDialog(
     "direct",
@@ -1431,6 +1475,9 @@ $("help").onclick = () =>
     "help",
     "键盘与视图操作",
     Object.entries({
+      场景编辑: "E · Tab 隐藏侧栏",
+      三维导航: "右键旋转 · 中键或 Shift + 右键平移 · 滚轮缩放",
+      零件操作: "W 移动 · R 旋转 · S 缩放 · K 加帧 · Z 聚焦",
       播放或暂停: "空格",
       前后逐帧: "←    →",
       复制镜头: "Ctrl + D",
@@ -1447,7 +1494,23 @@ $("help").onclick = () =>
 document.onkeydown = (e) => {
   if (modal.open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (k === "e") {
+      e.preventDefault();
+      editor.toggle();
+      return;
+    }
+    if (editor.active() && editor.shortcut(k)) {
+      e.preventDefault();
+      return;
+    }
+  }
   if (e.ctrlKey || e.metaKey) {
+    if (k === "a" && editor.active()) {
+      e.preventDefault();
+      editor.all();
+      return;
+    }
     if (!["s", "d", "z", "y"].includes(k)) return;
     e.preventDefault();
     if (k === "s") persist(true);
@@ -1470,6 +1533,39 @@ window.addEventListener("pagehide", () => {
       body: json({ id, project }),
       keepalive: true,
     });
+});
+const editor = workspace({
+  ctx: () => ({
+    project,
+    s: shot(),
+    i: index,
+    view,
+    ready: !!view && loaded === project.model,
+    playing,
+    f: frame() - 1,
+    count: Math.round(duration(shot()) * project.fps),
+  }),
+  html,
+  icon,
+  api,
+  toast,
+  pause,
+  change,
+  renderMesh,
+  mesh: () => switchMode("mesh"),
+  jump: (f) => {
+    pause();
+    seek(start() + f / project.fps);
+  },
+  pickShot: pick,
+  assembly: () => $("assembly").click(),
+  addShot: (s) =>
+    change(() => {
+      project.shots.splice(++index, 0, s);
+      backup[s.id] = copy(s);
+      time = start();
+      view.reset();
+    }),
 });
 const status = await api("status");
 

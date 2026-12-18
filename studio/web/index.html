@@ -7,6 +7,7 @@
     <title>Design2Video Studio</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/studio.css" />
+    <link rel="stylesheet" href="/workspace.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -67,12 +68,23 @@
               <i data-i="Film"></i>成片预览</button
             ><button data-mode="mesh"><i data-i="Box"></i>实时 3D</button>
           </div>
+          <button id="workspace" title="场景编辑 · E">
+            <i data-i="Layers"></i>场景编辑
+          </button>
           <span class="grow"></span><small id="format"></small
           ><button id="fullscreen" title="全屏预览 · F">
             <i data-i="Maximize"></i>
           </button>
         </div>
         <div id="stage">
+          <div id="cubeDock" class="cad">
+            <div id="navCube"></div>
+            <button id="homeView" title="适合选中 · Z">
+              <i data-i="Focus"></i>
+            </button>
+          </div>
+          <div id="viewModes" class="cad"></div>
+          <small id="lod" hidden>动态轻量</small>
           <div id="screen">
             <video
               id="movie"
@@ -82,6 +94,7 @@
               preload="auto"
             ></video>
             <canvas id="canvas" hidden></canvas>
+            <svg id="gizmo" class="cad" aria-label="三维操作手柄"></svg>
             <div id="busy" hidden></div>
             <div id="viewTools" hidden>
               <button id="fit" title="回到当前运镜">
@@ -121,6 +134,8 @@
         </div>
         <div id="insBody"></div>
       </aside>
+      <aside class="cad" id="scenePanel"></aside>
+      <aside class="cad" id="posePanel"></aside>
     </main>
     <section class="timeline">
       <div class="timebar">
@@ -153,12 +168,13 @@
         </div>
       </div>
     </section>
+    <section class="cad" id="channels"></section>
     <footer>
       <div id="engine"></div>
       <span class="grow"></span><small id="footerNote">本地工作台</small
       ><button id="help" title="快捷键与帮助">
         <i data-i="Keyboard"></i>快捷键</button
-      ><small>v0.9.3</small>
+      ><small>v0.10.0</small>
     </footer>
     <input type="file" id="file" hidden /><input
       type="file"

@@ -1,0 +1,498 @@
+body:not(.editing) .cad,
+.editing #library,
+.editing #inspector,
+.editing .timeline,
+.editing #modes,
+.editing #format {
+  display: none;
+}
+body.editing {
+  --railH: clamp(178px, 25vh, 300px);
+  --left: clamp(242px, 20vw, 328px);
+  --right: clamp(274px, 21vw, 334px);
+}
+#workspace {
+  color: var(--key);
+  background: #232b20;
+  font-size: 12px;
+}
+.editing #workspace {
+  background: #303438;
+  color: #ddd;
+}
+.editing #center {
+  grid-column: 2;
+  grid-row: 1;
+  grid-template-rows: 42px minmax(0, 1fr) 48px;
+}
+#scenePanel {
+  grid-column: 1;
+  grid-row: 1;
+  border-right: 1px solid var(--edge);
+}
+#posePanel {
+  grid-column: 3;
+  grid-row: 1;
+  border-left: 1px solid var(--edge);
+}
+.editing .viewbar:before {
+  content: "场景  /  三维视图";
+  font-weight: 600;
+}
+.editing .viewbar {
+  gap: 14px;
+}
+.editing #canvas {
+  cursor: default;
+}
+.editing #canvas:active {
+  cursor: crosshair;
+}
+.editing.zen main {
+  grid-template-columns: 0 minmax(0, 1fr) 0;
+}
+.zen #scenePanel,
+.zen #posePanel {
+  visibility: hidden;
+}
+.zen header,
+.zen footer {
+  display: none;
+}
+body.zen {
+  grid-template-rows: minmax(0, 1fr) var(--railH);
+}
+.editing #stage {
+  isolation: isolate;
+}
+#viewModes,
+#cubeDock,
+#lod {
+  position: absolute;
+  z-index: 3;
+}
+#viewModes {
+  left: 14px;
+  top: 12px;
+  display: grid;
+  background: #191c20ef;
+  padding: 4px;
+  border: 1px solid #575c6144;
+  box-shadow: 0 4px 20px #0002;
+  border-radius: 10px;
+  gap: 3px;
+}
+#viewModes button {
+  width: 34px;
+  height: 34px;
+}
+#viewModes .pressed {
+  background: var(--key);
+  color: #131716;
+}
+#cubeDock {
+  right: 14px;
+  top: 12px;
+  height: 106px;
+  display: grid;
+  justify-items: center;
+  perspective: 220px;
+  padding: 17px;
+  width: 78px;
+  border-radius: 12px;
+  background: #16181bc9;
+}
+#navCube {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  transform-style: preserve-3d;
+}
+#navCube button {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  background: #42474d;
+  border: 1px solid #777e85;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 3px;
+}
+#navCube button:hover {
+  background: #c4f479;
+  color: #101710;
+}
+#homeView {
+  margin-top: 11px;
+  min-height: 26px;
+}
+#lod {
+  top: 12px;
+  left: 68px;
+  border-radius: 5px;
+  background: #272e23;
+  color: var(--key);
+  padding: 4px 8px;
+}
+#gizmo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  touch-action: none;
+  fill: none;
+}
+#gizmo g {
+  pointer-events: stroke;
+  cursor: grab;
+}
+#gizmo g:hover {
+  filter: brightness(1.6);
+  stroke: white;
+}
+#gizmo text {
+  font: bold 13px var(--mono);
+  text-anchor: middle;
+  stroke: #13171a;
+  stroke-width: 2px;
+  paint-order: stroke;
+}
+.sceneTools {
+  padding: 10px 10px 8px;
+  border-block: 1px solid var(--edge);
+}
+.sceneTools input {
+  width: 100%;
+}
+.sceneTools div,
+.poseBtns,
+.curveHead,
+.newLayer,
+.channelHead {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sceneTools div + div,
+.sceneTools input + div,
+.poseBtns {
+  margin-top: 7px;
+}
+.sceneTools button,
+.poseBtns button,
+#rebuild {
+  font-size: 12px;
+  flex: 1;
+  padding: 0 5px;
+  gap: 4px;
+  min-height: 29px;
+  background: #292d32;
+}
+.sceneTools button:hover,
+.poseBtns button:hover {
+  background: #41474d;
+}
+.sceneTools button svg {
+  width: 14px;
+}
+.sceneTools .subline,
+.curveHead {
+  justify-content: space-between;
+}
+#quality {
+  font-size: 11px;
+  padding: 3px 4px;
+  min-height: 26px;
+}
+#build,
+#insertKey,
+#rebuild {
+  color: var(--key);
+  background: #2d3727;
+}
+#treeRows,
+#poseContents,
+#lanes {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #454a4f transparent;
+}
+#treeRows {
+  padding: 6px 0;
+}
+.treeRow,
+.laneName {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+}
+.treeRow:hover {
+  background: #272a2e;
+}
+.treeRow.chosen,
+.lane.current {
+  background: #33402a;
+  color: var(--key);
+}
+.treeRow button,
+.lane button {
+  color: inherit;
+  font-size: 12px;
+  min-height: 28px;
+  padding: 0;
+  width: 22px;
+  flex: none;
+}
+.treeRow svg {
+  width: 14px;
+  height: 14px;
+  color: #969fa7;
+}
+.treeRow .treeName,
+.laneName button:first-child {
+  width: 0;
+  flex: 1;
+  justify-content: start;
+  min-width: 0;
+  gap: 6px;
+  text-align: left;
+}
+.treeRow small {
+  font: 10px var(--mono);
+}
+.treeRow button.fixed {
+  color: #edb870;
+}
+.newLayer {
+  padding: 4px 10px 8px;
+}
+.newLayer input {
+  min-width: 0;
+  flex: 1;
+}
+#poseContents {
+  padding: 14px;
+}
+.itemName {
+  color: var(--key);
+  margin-bottom: 10px;
+}
+.axisRow {
+  display: grid;
+  grid-template-columns: 42px repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+  margin: 6px 0;
+}
+.axisRow input {
+  min-width: 0;
+  width: 100%;
+  font: 12px var(--mono);
+  padding: 4px;
+  min-height: 29px;
+  appearance: textfield;
+}
+.axisRow input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.axisRow b {
+  text-align: center;
+  color: #ff9185;
+}
+.axisRow b:nth-child(3) {
+  color: #8bdb98;
+}
+.axisRow b:nth-child(4) {
+  color: #8abfff;
+}
+#poseContents p {
+  color: #aeb4bb;
+  font-size: 12px;
+  line-height: 1.8;
+  margin: 12px 0;
+}
+.guide {
+  margin: 20px 6px;
+}
+.guide svg {
+  width: 28px;
+  height: 28px;
+  color: var(--key);
+  margin-bottom: 17px;
+  display: block;
+}
+#curveBox:not(:empty) {
+  border-top: 1px solid #393d42;
+  margin-top: 16px;
+  padding-top: 12px;
+}
+#bezier {
+  margin-top: 10px;
+  background: #141719;
+  border-radius: 6px;
+  width: 100%;
+  height: auto;
+  fill: none;
+  touch-action: none;
+}
+#bezier circle {
+  fill: #c4f479;
+  cursor: ns-resize;
+  stroke: #171c16;
+  stroke-width: 2;
+}
+#channels {
+  --nameW: clamp(136px, 15vw, 246px);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: #181b1d;
+  border-top: 1px solid #323638;
+  min-height: 0;
+  user-select: none;
+}
+.channelHead {
+  height: 42px;
+  flex: none;
+  border-bottom: 1px solid var(--edge);
+  gap: 12px;
+  padding: 0 14px;
+}
+.channelHead b {
+  font-size: 13px;
+}
+.channelHead select,
+.channelHead button {
+  min-height: 26px;
+  font-size: 12px;
+  padding: 4px 8px;
+  background: #272b2f;
+  max-width: 230px;
+}
+.lane,
+.rulerRow {
+  display: grid;
+  grid-template-columns: var(--nameW) 1fr;
+  align-items: center;
+  height: 32px;
+  border-bottom: 1px solid #292d30;
+}
+.rulerRow {
+  height: 25px;
+  flex: none;
+}
+.laneName,
+.rulerRow small {
+  padding-left: 14px;
+}
+.laneName button:first-child {
+  display: block;
+}
+#lanes {
+  scrollbar-width: none;
+}
+#trackCursor {
+  position: absolute;
+  top: 43px;
+  bottom: 0;
+  width: 1px;
+  background: #c4f479;
+  pointer-events: none;
+}
+#trackCursor:before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -4px;
+  border-top: 7px solid #c4f479;
+  border-inline: 4px solid transparent;
+}
+.timeLine {
+  position: relative;
+  height: 100%;
+  background: repeating-linear-gradient(
+    to right,
+    #ffffff0d 0 1px,
+    transparent 1px 12.5%
+  );
+  cursor: crosshair;
+  margin-right: 24px;
+  touch-action: none;
+}
+.timeLine i {
+  height: 10px;
+  top: 11px;
+  position: absolute;
+  background: #52657966;
+  border-radius: 4px;
+}
+.current i {
+  background: #789c554f;
+}
+.timeLine button {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  min-height: 0;
+  background: #b8c9de;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border-radius: 2px;
+  cursor: ew-resize;
+  border: 1px solid #253544;
+}
+.current .timeLine button {
+  background: #c4f479;
+}
+.timeLine button:hover:not(:disabled) {
+  background: white;
+  box-shadow: 0 0 0 3px #fff5;
+}
+#trackRuler span {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  font: 11px var(--mono);
+  color: #a5afb7;
+}
+.emptyTracks {
+  display: block;
+  padding: 23px;
+  text-align: center;
+}
+@media (max-width: 1100px) {
+  body.editing {
+    --left: 223px;
+    --right: 242px;
+  }
+  .sceneTools button svg {
+    display: none;
+  }
+  .editing #transport {
+    padding: 0 5px;
+  }
+  .editing .clock {
+    font-size: 10px;
+  }
+  .editing .tools button {
+    width: 28px;
+    padding: 0;
+  }
+  .editing #stage #viewModes {
+    left: 4px;
+  }
+}
+#marquee {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid #67a7ec;
+  background: #4488f125;
+}
+#marquee.crossing {
+  border: 1px dashed #4ed997;
+  background: #3fe19526;
+}
