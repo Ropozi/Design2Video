@@ -1,3 +1,14 @@
+// Consecutive IDs share one time slot in rapid mode.
+export function assemblySlots(plan) {
+  if (!plan.batches) return plan.order.map((id) => [id]);
+  let offset = 0;
+  return plan.batches.map((size) => {
+    const ids = plan.order.slice(offset, offset + size);
+    offset += size;
+    return ids;
+  });
+}
+
 // Version 2 uses fractional plan ticks. The Python counterpart is continuous_pose.
 const axes = {
   "-Z": [0, 0, -1],
@@ -19,7 +30,8 @@ export function continuousPose(track, tick) {
   const [px, py, bottom] = track.pivot;
   const yaw = angle * (1 - ease((u - 0.04) / 0.73));
   const a = (yaw * Math.PI) / 180;
-  const c = Math.cos(a), s = Math.sin(a);
+  const c = Math.cos(a),
+    s = Math.sin(a);
   const h = 1 - ease((u - 0.07) / 0.72);
   const [ax, ay, az] = axes[track.direction];
   const drop = az ? 0.535 : 0.325;

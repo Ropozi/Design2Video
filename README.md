@@ -4,9 +4,15 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.10.0/Design2Video-Studio-0.10.0-Windows-x64.zip) · [v0.10.0 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.10.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.10.2/Design2Video-Studio-0.10.2-Windows-x64.zip) · [v0.10.2 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.10.2) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
 ![Design2Video Studio 三维场景编辑，左侧零件树，中间为 Dial 展开状态，右侧变换和动画曲线，下方是五条独立轨道](docs/workspace.png)
+
+## v0.10.2 · 快速装配与 Rhino 网格恢复
+
+[短时装配操作](studio/ASSEMBLY.md)　大模型可按原顺序分批落位。选择 5、10、15 秒或指定总时长，场景编辑支持按批次调整关键帧。原有逐件模式仍可选。
+
+[Rhino 导入与依赖](studio/README.md)　此版本一并包含 v0.10.1 的 3DM 导入修复。已有网格可直接读取。缺失时可调用 Windows 上已授权的 Rhino 8 自动补齐。支持展开内嵌块实例、下载诊断报告和复用完整网格缓存。部分对象失败时，可自行选择是否仅导入可用件。
 
 ## v0.10.0 · 三维场景与动画工作区
 
@@ -39,7 +45,7 @@ python -m pip install -r requirements.txt
 python studio/server.py
 ```
 
-1. 通过内置 Orris 示例熟悉操作，或导入自包含 GLB、独立 OBJ 或包含渲染网格的 3DM。
+1. 通过内置 Orris 示例熟悉操作，或导入自包含 GLB、独立 OBJ 或 Rhino 3DM。
 2. 点击「自动分镜」，选择时长和优先展示的零件。拖动镜头调整顺序，编辑起止机位、视野、光照、材质和文字。
 3. 在「实时 3D」里环绕、缩放、点选零件并采用当前视角。实时材质与灯光为近似预览。用 Blender 预览分镜来核对最终渲染效果。
 4. 从「渲染队列」查看进度和保存成片。项目名菜单提供自动保存以外的项目管理、JSON 导入导出和退出工作台功能。
@@ -339,7 +345,7 @@ python design2video/scripts/d2v.py render design2video/assets/studio.json -o bui
 
 ## 从 Rhino 文件开始
 
-直接传入静态模型就能检查零件或生成 4 秒环绕。支持 3DM、GLB、glTF、OBJ。读取 3DM 使用主 Python 环境中的 rhino3dm 9.2，无需启动 Rhino 或为 Blender 安装插件。
+直接传入静态模型就能检查零件或生成 4 秒环绕。支持 3DM、GLB、glTF、OBJ。已有网格可通过 rhino3dm 9.2 直接读取，缺失时可在 Windows 调用本机 Rhino 8 进行网格化。
 
 ```sh
 python design2video/scripts/d2v.py inspect product.3dm -o build/product
@@ -366,7 +372,7 @@ python design2video/scripts/d2v.py render product.3dm -o build/product
 
 - `focus` 取零件或组合在起始静态模型中的包围盒中心，与 `target` 二选一。需要追随垂直运动时配合 `lift`。
 - `@layer:` 包含该层和所有子层，`@role:` 汇总同类零件。运动指令遇到重复选中会报错。可选的 `palette` 按书写顺序覆盖颜色，后写的优先。修改配色或角色后全量渲染。
-- 直接读取 Mesh 和具有完整渲染网格的 Brep、Extrusion。隐藏对象、隐藏图层、参考点线和文字点会记入跳过清单。块实例、未支持的几何或缺失网格会中止导入，详情见同目录的 `rhino.json`。请另存包含渲染网格的副本或导出网格模型。此版本不重建 NURBS 曲面，也不还原 Rhino 的完整材质与贴图。
+- 直接读取 Mesh 和具有完整渲染网格的 Brep、Extrusion。隐藏对象、隐藏图层、参考点线和文字点会记入跳过清单。展开有内嵌定义的块实例。缺网格的 Brep、拉伸体、曲面或 SubD 默认调用本机已授权的 Rhino 8 补齐。CLI 工程可配置 `"rhino":{"quality":"standard","partial":false}`，精度可选 fast、standard、fine、embedded（只读）。仍有失败时默认中止，可检查 rhino.json；仅在接受缺件时启用 partial。未还原完整材质与贴图。
 - 升级旧版时更新项目依赖，并将新版 design2video 文件夹复制到技能目录，保留自己的改动。初次安装命令会跳过已存在的目录。
 
 ## 运行原版拆装样片
@@ -448,7 +454,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.10.0 支持镜头内的零件变换轨道、静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.10.2 支持镜头内的零件变换轨道、静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
 

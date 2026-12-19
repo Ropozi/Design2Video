@@ -1,3 +1,4 @@
+import { assemblySlots } from "./motion.js";
 import { clamp, editable } from "./tracks.js";
 export function channels({
   ctx,
@@ -28,10 +29,16 @@ export function channels({
     const plan = s.assembly,
       selected = matching();
     rows = plan
-      ? plan.order.map((name, n) => {
-          const tr = plan.tracks[name];
+      ? assemblySlots(plan).map((ids, n) => {
+          const tr = {
+            ...plan.tracks[ids[0]],
+            members: ids.flatMap((id) => plan.tracks[id].members),
+          };
           return {
-            name,
+            ids,
+            name: plan.batches
+              ? "第 " + (n + 1) + " 批 · " + ids.length + " 组"
+              : tr.members[0],
             tr,
             group: n,
             ts: [tr.start, tr.start + (tr.steps ?? tr.keys.length - 1)].map(
@@ -126,7 +133,7 @@ export function channels({
     let pos = at(e);
     if (plan) {
       const n = row.group,
-        tr = plan.tracks[row.name];
+        tr = plan.tracks[row.ids[0]];
       const prev = rows[n - 1]?.tr,
         next = rows[n + 1]?.tr;
       const gap = Math.ceil(plan.frames / count);
@@ -143,6 +150,10 @@ export function channels({
       const index = clamp(Math.round(pos * plan.frames), min, max);
       if (!k) tr.start = index;
       tr.steps = (k ? index : end) - tr.start;
+      for (const id of row.ids) {
+        plan.tracks[id].start = tr.start;
+        plan.tracks[id].steps = tr.steps;
+      }
       pos = index / plan.frames;
     } else {
       const keys = copy.tracks[row.group].keys;

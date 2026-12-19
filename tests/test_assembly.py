@@ -237,6 +237,85 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(shots[1]["seconds"], 2.75)
         self.assertTrue(shots[0]["assembly"]["blur"])
 
+    def test_rapid_large_model(self):
+        info = {
+            "parts": [
+                {
+                    "uid": str(i),
+                    "object": f"p{i}",
+                    "parent": None,
+                    "bounds": [[0, 0, i / 2000], [0.3, 0.2, i / 2000 + 0.02]],
+                }
+                for i in range(2112)
+            ]
+        }
+        for seconds in (5, 10, 15):
+            shots = assembly.generate(
+                info,
+                "external",
+                24,
+                total=seconds,
+                motion="rapid",
+                directions={"8": "+X"},
+            )
+            self.assertAlmostEqual(sum(s["seconds"] for s in shots), seconds)
+            p = shots[0]["assembly"]
+            self.assertEqual(sum(p["batches"]), 2111)
+            self.assertEqual(p["baseMembers"], ["p0"])
+            self.assertEqual(p["tracks"]["8"]["direction"], "+X")
+            self.assertEqual(p["order"], list(map(str, range(1, 2112))))
+            self.assertEqual(
+                p["frames"] + round(shots[1]["seconds"] * 24), seconds * 24
+            )
+            if seconds == 10:
+                self.assertEqual(p["batches"], [191] + [192] * 10)
+            for fps in (12, 24, 30, 60):
+                assembly.validate(
+                    dict(shots[0], frames=round(shots[0]["seconds"] * fps))
+                )
+            groups = assembly.compact_rig(p)
+            self.assertLess(len(groups["order"]), 100)
+            self.assertEqual(
+                sorted(n for tr in groups["tracks"].values() for n in tr["members"]),
+                sorted(f"p{i}" for i in range(1, 2112)),
+            )
+            pos = 0
+            prev = -1
+            for size in p["batches"]:
+                tracks = [p["tracks"][k] for k in p["order"][pos : pos + size]]
+                self.assertEqual(len({(t["start"], t["steps"]) for t in tracks}), 1)
+                start = tracks[0]["start"]
+                self.assertGreater(start, prev)
+                prev = start + tracks[0]["steps"]
+                self.assertLess(prev, p["frames"])
+                for tr in tracks:
+                    self.assertEqual(
+                        assembly.pose(tr, p["frames"] - 1), assembly.IDENTITY
+                    )
+                pos += size
+
+    def test_only_declared_batch_overlap_is_accepted(self):
+        s = assembly.generate(
+            self.data, "external", 24, 3, motion="rapid", order=["S", "L"]
+        )[0]
+        p = s["assembly"]
+        self.assertEqual(p["order"], ["S", "L"])
+        a, b = [p["tracks"][key] for key in p["order"]]
+        b.update(start=a["start"], steps=a["steps"])
+        with self.assertRaises(ValueError):
+            assembly.validate(s)
+        p["batches"] = [2]
+        assembly.validate(s)
+        for bad in (None, [True, 1], [], [3], [0, 2]):
+            with self.assertRaises(ValueError):
+                assembly.validate(dict(s, assembly=dict(p, batches=bad)))
+        b["steps"] -= 1
+        with self.assertRaises(ValueError):
+            assembly.validate(s)
+        del p["batches"]
+        with self.assertRaises(ValueError):
+            assembly.validate(s)
+
     def test_invalid_requests(self):
         with self.assertRaisesRegex(ValueError, "需要分件模型"):
             assembly.generate({"parts": self.data["parts"][:1]}, "external", 24)

@@ -44,6 +44,8 @@ def main():
         str(ROOT / "design2video/assets") + ":design2video/assets",
         "--add-data",
         str(SCRIPTS / "*.py") + ":design2video/scripts",
+        "--add-data",
+        str(SCRIPTS / "RhinoMesher.cs") + ":design2video/scripts",
         "studio/server.py",
     ]
     subprocess.run(args, check=True, cwd=ROOT)

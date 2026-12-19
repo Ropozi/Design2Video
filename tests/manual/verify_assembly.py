@@ -28,6 +28,12 @@ def verify(name, folder, project):
             assert difference(poses[part["object"]], part["world"]) < 1e-6
     plan = j["shots"][0]["assembly"]
     owners = {n: k for k, tr in plan["tracks"].items() for n in tr["members"]}
+    assembly.validate(j["shots"][0])
+    batches = {}
+    ids = iter(plan["order"])
+    for i, size in enumerate(plan.get("batches", [1] * len(plan["order"]))):
+        for _ in range(size):
+            batches[next(ids)] = i
     report = {
         "count": len(poses),
         "order": plan["order"],
@@ -72,7 +78,8 @@ def verify(name, folder, project):
                 if not group:
                     fixed = max(fixed, difference(assembled, actual))
                 previous[obj] = actual
-            assert len(changed) <= 1 and None not in changed, (name, frame, changed)
+            assert None not in changed, (name, frame, changed)
+            assert len({batches[k] for k in changed}) <= 1, (name, frame, changed)
             if plan["version"] == 2 and shot.get("assembly"):
                 for group, tr in plan["tracks"].items():
                     if (
@@ -92,7 +99,7 @@ def verify(name, folder, project):
             "end_error": end,
         }
     summary[name] = report
-    print(name, report, flush=True)
+    print(name, report["last"], flush=True)
 
 
 args = sys.argv[sys.argv.index("--") + 1 :]

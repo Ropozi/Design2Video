@@ -1,3 +1,4 @@
+import { assemblySlots } from "./motion.js";
 import { workspace } from "./workspace.js";
 import { assemblyDialog } from "./assembly.js";
 import { icons } from "./icons.js";
@@ -268,6 +269,7 @@ function boot(p, key, initial = false) {
   view?.highlight(null);
   if (loaded !== p.model) {
     parts = [];
+    rhinoReport = null;
     loaded = "";
     error = "";
   }
@@ -362,7 +364,21 @@ async function loadMesh() {
     const data = await api("preview", { key });
     if (project.model !== key) return;
     parts = data.parts.map((p) => p.object);
-    if (data.preview_reduced) toast("已启用轻量预览 · 正式渲染保留完整网格");
+    rhinoReport = Array.isArray(data.errors)
+      ? {
+          usable: data.parts.length,
+          generated: data.generated || 0,
+          instances: data.instances || 0,
+          skipped: data.skipped?.length || 0,
+          errors: data.errors,
+          quality: data.quality || "embedded",
+          repair: data.repair_error || "",
+        }
+      : null;
+    if (rhinoReport?.errors.length)
+      toast("此项目为部分导入 · 请在模型面板查看诊断");
+    else if (data.preview_reduced)
+      toast("已启用轻量预览 · 正式渲染保留完整网格");
     modelHeight = (data.dimensions[2] * 2) / Math.max(...data.dimensions);
     if (!view)
       view = makeView(
@@ -639,8 +655,11 @@ function library() {
         ),
       )
       .join("")}
+    ${rhinoReport ? '<button class="modelButton border" id="rhinoDiagnostics">3DM 导入报告 · ' + rhinoReport.usable + " 件" + (rhinoReport.errors.length ? " · 缺失 " + rhinoReport.errors.length : "") + "</button>" : ""}
     <div class="labelrow">当前模型零件 <em>${parts.length}</em></div><input id="search" placeholder="搜索零件名称">
     <div id="parts"></div>`;
+    if ($("rhinoDiagnostics"))
+      $("rhinoDiagnostics").onclick = () => diagnosis(rhinoReport);
     $("search").oninput = () => listParts($("search").value);
     listParts("");
   }
@@ -688,23 +707,25 @@ function timeline() {
         const plan = s.assembly;
         return `<div class="clip ${index === n ? "selected" : ""}" draggable="true" data-shot="${n}" style="flex:${duration(s)}">
           <b>${pad(n + 1)}　${html(s.name)}<span>${duration(s).toFixed(1)}s</span></b>
-          <div class="beats">${plan.order
-            .map((id, k) => {
+          <div class="beats">${assemblySlots(plan)
+            .map((ids, k) => {
+              const id = ids[0];
               const tr = plan.tracks[id];
-              const label =
-                {
-                  foot: "底座",
-                  body: "网罩",
-                  deck: "顶部控制面板",
-                  knob: "旋钮",
-                  handle: "提带",
-                  Base: "底座",
-                  Circuit: "电路板",
-                  Body: "上壳",
-                  Dial: "旋钮总成",
-                  Key: "橙色按键",
-                  "Key.001": "黑色按键",
-                }[id] || tr.members[0];
+              const label = plan.batches
+                ? ids.length + " 组"
+                : {
+                    foot: "底座",
+                    body: "网罩",
+                    deck: "顶部控制面板",
+                    knob: "旋钮",
+                    handle: "提带",
+                    Base: "底座",
+                    Circuit: "电路板",
+                    Body: "上壳",
+                    Dial: "旋钮总成",
+                    Key: "橙色按键",
+                    "Key.001": "黑色按键",
+                  }[id] || tr.members[0];
               return `<span title="${html(label)}" style="left:${(100 * tr.start) / plan.frames}%;width:${(100 * (plan.version === 2 ? tr.steps : tr.keys.length)) / plan.frames}%">${pad(k + 1)}　${html(label)}</span>`;
             })
             .join("")}</div></div>`;
@@ -870,7 +891,7 @@ function inspector() {
     ["light", "Sun", "灯光"],
     ["title", "PenLine", "文字"],
   ];
-  let content = `<div class="block"><label class="row"><span>镜头名称</span><input maxlength="50" id="shotName" value="${html(s.name)}"></label><div class="row"><span>时长</span>${numeric("seconds", s.seconds, s.assembly ? (s.assembly.order.length * 5 + 2) / project.fps : 0.25, s.assembly ? 1500 : 60, 0.25, "s")}</div></div>
+  let content = `<div class="block"><label class="row"><span>镜头名称</span><input maxlength="50" id="shotName" value="${html(s.name)}"></label><div class="row"><span>时长</span>${numeric("seconds", s.seconds, s.assembly ? ((s.assembly.batches?.length ?? s.assembly.order.length) * 5 + 2) / project.fps : 0.25, s.assembly ? 1500 : 60, 0.25, "s")}</div></div>
  <div id="insTabs" class="tabs">${buttons.map(([k, ic, t]) => btn(ic, t, k, active(tab, k))).join("")}</div>`;
   if (tab === "camera") {
     content += `<div class="block"><div class="seg" id="ends">${btn("", "起始帧", "from", active(end, 0))}${btn("", "结束帧", "to", active(end, 1))}</div>
@@ -916,6 +937,7 @@ function inspector() {
   box.querySelectorAll("[type=range]").forEach(paintRange);
 }
 let modelHeight = 0.8;
+let rhinoReport = null;
 const defaultZ = () => Number(modelHeight.toFixed(2));
 const ins = $("insBody");
 ins.onclick = (e) => {
@@ -1151,7 +1173,12 @@ $("assembly").onclick = () => {
         for (const s of shots) backup[s.id] = copy(s);
       });
       persist(true);
-      toast("自组装已生成，可拖动时间轴检查落位");
+      const batches = shots[target].assembly.batches;
+      toast(
+        batches
+          ? "快速装配已生成 · " + batches.length + " 批同步落位"
+          : "自组装已生成，可拖动时间轴检查落位",
+      );
     },
   });
 };
@@ -1187,11 +1214,62 @@ async function newProject(key, name) {
   if (modal.open) modal.close();
   boot(p, null);
 }
+const meshLabels = {
+  fast: "轻量",
+  standard: "标准",
+  fine: "精细",
+  embedded: "只读已有网格",
+};
+function diagnosis(report, file = null, quality = "standard") {
+  const failed = report.errors.length;
+  const retry = file && report.usable > 0;
+  const hint =
+    report.repair ||
+    (failed
+      ? "请在 Rhino 中检查下列对象。可切换到着色模式，执行 _RefreshShade 后另存副本，关闭最小化保存。"
+      : "");
+  openDialog(
+    "diagnostics",
+    file ? "3DM 未完整导入" : "3DM 导入报告",
+    `<p class="note">可用 ${report.usable} 件 · 补网格 ${report.generated} 件 · 块实例 ${report.instances} 个</p>
+    <p class="note">补网格模式 · ${html(meshLabels[report.quality])}　跳过隐藏、定义或参考对象 ${report.skipped} 件</p>
+    ${
+      failed
+        ? `<p style="color:#ffbd83">缺失 ${failed} 件 · ${html(hint)}</p>
+    <div style="max-height:190px;overflow:auto">${report.errors
+      .slice(0, 80)
+      .map(
+        ([name, reason]) =>
+          `<div class="row"><span class="ellipsis">${html(name)}</span><small>${html(reason === "Missing render mesh" ? "缺少渲染网格" : reason)}</small></div>`,
+      )
+      .join("")}</div>
+    ${failed > 80 ? '<p class="note">仅列出前 80 件，下载报告查看全部。</p>' : ""}`
+        : ""
+    }
+    <div class="dialogActions"><button class="border" id="saveReport">下载诊断 JSON</button>
+    ${file ? '<button id="retryImport">重新选择</button>' : ""}
+    ${retry ? `<button class="primary" id="partialImport">仅导入可用的 ${report.usable} 件</button>` : ""}</div>`,
+  );
+  $("saveReport").onclick = () => {
+    const a = document.createElement("a");
+    a.download = "Rhino-import.json";
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+    );
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  if (file) $("retryImport").onclick = importModel;
+  if (retry) $("partialImport").onclick = () => upload(file, quality, true);
+}
 function importModel() {
   openDialog(
     "import",
     "导入三维模型",
-    `<p class="note">支持自包含 GLB、无外部材质库的 OBJ、带渲染网格的 Rhino 3DM。3DM 上限 2 GiB，GLB / OBJ 上限 150 MiB。仅导入可信模型。</p><button class="border" id="drop" style="width:100%;height:120px;margin:16px 0;border-style:dashed" data-action="choose">${icon("Upload")}选择或拖入模型</button><p class="note">导入会新建项目，当前工程自动保留。模型仅发送到本机服务。</p>`,
+    `<p class="note">支持自包含 GLB、无外部材质库的 OBJ、Rhino 3DM。3DM 上限 2 GiB，GLB / OBJ 上限 150 MiB。仅导入可信模型。</p>
+      <label class="row">3DM 缺失网格<select id="meshQuality">${opts(meshLabels, "standard")}</select></label>
+      <p class="note">优先读取已有网格。可通过本机已授权的 Rhino 8 自动补齐缺失网格，源文件保持不变。</p>
+      <button class="border" id="drop" style="width:100%;height:120px;margin:16px 0;border-style:dashed" data-action="choose">${icon("Upload")}选择或拖入模型</button><p class="note">导入会新建项目，当前工程自动保留。模型仅发送到本机服务。</p>`,
   );
   $("drop").ondragover = (e) => e.preventDefault();
   $("drop").ondrop = (e) => {
@@ -1200,11 +1278,15 @@ function importModel() {
   };
 }
 $("import").onclick = importModel;
-function transmit(file, ext) {
+function transmit(file, ext, quality, partial) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/import/" + ext);
     xhr.setRequestHeader("X-Studio", token);
+    if (ext === "3dm") {
+      xhr.setRequestHeader("X-Mesh-Quality", quality);
+      if (partial) xhr.setRequestHeader("X-Partial", "yes");
+    }
     xhr.responseType = "json";
     xhr.upload.onprogress = (e) => {
       const meter = $("uploadMeter"),
@@ -1219,20 +1301,30 @@ function transmit(file, ext) {
         msg = $("uploadStatus");
       if (meter && msg) {
         meter.removeAttribute("value");
-        msg.textContent = "正在解析零件并生成预览，大模型需要一些时间…";
+        msg.textContent =
+          ext === "3dm" && quality !== "embedded"
+            ? "正在检查零件、补齐缺失网格并生成预览，首次处理可能需要几分钟…"
+            : "正在解析零件并生成预览，大模型需要一些时间…";
       }
     };
     xhr.onload = () =>
       xhr.status === 200 && xhr.response?.key
         ? resolve(xhr.response)
         : reject(
-            Error(xhr.response?.error || "无法读取模型，请检查本机服务。"),
+            Object.assign(
+              Error(xhr.response?.error || "无法读取模型，请检查本机服务。"),
+              { report: xhr.response?.report },
+            ),
           );
     xhr.onerror = () => reject(Error("模型传输中断，请检查本机服务并重试。"));
     xhr.send(file);
   });
 }
-async function upload(file) {
+async function upload(
+  file,
+  quality = $("meshQuality")?.value || "standard",
+  partial = false,
+) {
   if (!file) return;
   const ext = file.name.split(".").pop().toLowerCase();
   if (!["glb", "obj", "3dm"].includes(ext))
@@ -1246,13 +1338,24 @@ async function upload(file) {
     `<p class="note">${html(file.name)} · ${(file.size / 1024 ** 2).toFixed(1)} MiB</p><progress id="uploadMeter" max="100" value="0"></progress><p class="note" id="uploadStatus">正在写入本机缓存…</p>`,
   );
   try {
-    const data = await transmit(file, ext);
-    if (dialog === "loading")
-      await newProject(
-        data.key,
-        file.name.replace(/\.[^.]+$/, "").slice(0, 70),
-      );
+    const data = await transmit(file, ext, quality, partial);
+    if (dialog !== "loading" || !modal.open) return;
+    await newProject(data.key, file.name.replace(/\.[^.]+$/, "").slice(0, 70));
+    if (data.report) {
+      if (data.report.errors.length) diagnosis(data.report);
+      else
+        toast(
+          (data.cached ? "已复用缓存" : "导入完成") +
+            " · " +
+            data.report.usable +
+            " 件 · 补网格 " +
+            data.report.generated +
+            " 件",
+        );
+    }
   } catch (err) {
+    if (dialog !== "loading" || !modal.open) return;
+    if (err.report) return diagnosis(err.report, file, quality);
     importModel();
     toast(err.message);
   }
@@ -1586,6 +1689,8 @@ let saved =
     ? await api("project/" + last)
     : null;
 boot(saved || original, saved ? last : null, true);
+// Never open a draft for the sample model while the saved project loads.
+$("assembly").disabled = false;
 statusJobs(status.jobs);
 const poll = setInterval(async () => {
   try {

@@ -481,7 +481,7 @@ export function workspace({
     right.innerHTML = `<div class="paneltitle"><b>${title}</b><span class="grow"></span><small>${s.assembly ? "自动装配" : "世界坐标"}</small></div><div id="poseContents"></div>`;
     const box = $("poseContents");
     if (s.assembly) {
-      box.innerHTML = `<p>${s.assembly.version === 2 ? "拖动轨道两端的菱形，调整抬起和落位时间。" : "经典装配保留原始采样。切换丝滑装配后可编辑时序。"}</p>${btn("rebuild", "编辑装配顺序", "Boxes")}`;
+      box.innerHTML = `<p>${s.assembly.batches ? "快速装配按批次显示。拖动菱形可同步调整整批的抬起和落位时间。" : s.assembly.version === 2 ? "拖动轨道两端的菱形，调整抬起和落位时间。" : "经典装配保留原始采样。切换丝滑装配后可编辑时序。"}</p>${btn("rebuild", "编辑装配顺序", "Boxes")}`;
       $("rebuild").onclick = assembly;
       return;
     }

@@ -1164,8 +1164,22 @@ progress {
 #assembly:hover {
   background: #39482f;
 }
+dialog:has(#assemblyRows) {
+  width: min(600px, 95vw);
+  max-height: 94dvh;
+}
+#dialogBody:has(#assemblyRows) .dialogActions {
+  position: sticky;
+  bottom: 0;
+  background: #202225;
+  padding-block: 8px;
+  margin-top: 6px;
+}
+#dialogBody:has(#assemblyRows) .row {
+  margin-bottom: 8px;
+}
 #assemblyRows {
-  max-height: 38vh;
+  max-height: clamp(104px, 94dvh - 560px, 38vh);
   overflow: auto;
   margin-bottom: 14px;
   border-block: 1px solid #3b4045;
@@ -1173,7 +1187,7 @@ progress {
 .assemblyRow {
   display: grid;
   align-items: center;
-  grid-template-columns: 16px 24px minmax(60px, 1fr) 127px 30px 30px;
+  grid-template-columns: 16px 38px minmax(60px, 1fr) 127px 30px 30px;
   gap: 4px;
   padding: 7px 1px;
   cursor: grab;

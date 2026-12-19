@@ -246,6 +246,135 @@ def fingerprint(info):
     ).hexdigest()
 
 
+def rapid_tracks(plan, parts, floor, directions, fps, aspect):
+    """Consecutive batches share a clock. Nearby parts in one batch travel together."""
+    order = plan["order"]
+    frames = plan["frames"]
+    lead = min(round(0.4 * fps), frames // 6)
+    hold = max(1, min(round(0.32 * fps), frames // 6))
+    gap = math.ceil(fps / 12)
+    available = frames - lead - hold
+    check(available >= 8, "快速装配时间不足，请为装配段至少保留 12 帧")
+    count = min(
+        len(order), 64, (available + gap) // (max(8, round(0.55 * fps)) + gap) or 1
+    )
+    plan["batches"] = []
+    clusters = {}
+    times = {}
+    for b in range(count):
+        batch = order[b * len(order) // count : (b + 1) * len(order) // count]
+        plan["batches"].append(len(batch))
+        start = lead + b * (available + gap) // count
+        end = lead + (b + 1) * (available + gap) // count - gap
+        for key in batch:
+            direction = directions.get(key, "-Z")
+            lo, hi = parts[key]["bounds"]
+            # Small jobs keep independent pieces. Large jobs form local subassemblies
+            # without crossing a time or insertion-direction boundary.
+            cell = (
+                tuple(math.floor((x + y) / 1.6) for x, y in zip(lo, hi, strict=True))
+                if len(batch) > 12
+                else key
+            )
+            clusters.setdefault((b, direction, cell), []).append(key)
+            times[key] = (start, end - start)
+    cloud = {}
+    for ids in clusters.values():
+        bounds = [
+            [fn(parts[k]["bounds"][j][i] for k in ids) for i in range(3)]
+            for j, fn in enumerate((min, max))
+        ]
+        cloud[ids[0]] = {
+            "bounds": bounds,
+            "table_z": min(floor[n] for k in ids for n in parts[k]["members"]),
+        }
+    full = [
+        [fn(p["bounds"][j][i] for p in parts.values()) for i in range(3)]
+        for j, fn in enumerate((min, max))
+    ]
+    pitch = 54
+    # Leave the complete footprint free. Pack two staggered bands around it.
+    layout = {}
+    boxes = []
+    for k, g in cloud.items():
+        yaw = random.Random(k).uniform(-55, 55)
+        _, _, w, h = footprint(g, 0, 0, yaw)
+        boxes.append((h + 0.025, w + 0.025, k, yaw))
+    area = sum(4 * h * w for h, w, _, _ in boxes)
+    half = (
+        max(
+            abs(full[0][0]),
+            abs(full[1][0]),
+            max(b[1] for b in boxes),
+            math.sqrt(area * aspect) * 0.58,
+        )
+        + 0.1
+    )
+    depth = max(abs(full[0][1]), abs(full[1][1])) + 0.1
+    edges = [depth, depth]
+    cursor = [-half, -half]
+    heights = [0.0, 0.0]
+    for h, w, k, yaw in sorted(boxes, reverse=True):
+        side = min(
+            range(2),
+            key=lambda i: (
+                edges[i] + (heights[i] if cursor[i] + 2 * w > half else 0),
+                cursor[i],
+            ),
+        )
+        if cursor[side] + 2 * w > half:
+            cursor[side] = -half
+            edges[side] += heights[side]
+            heights[side] = 0
+        x = cursor[side] + w
+        y = edges[side] + h
+        layout[k] = [x if side else -x, y if side else -y, yaw]
+        cursor[side] += 2 * w
+        heights[side] = max(heights[side], 2 * h)
+    ceiling = full[1][2]
+    for (_, direction, _), ids in clusters.items():
+        name = ids[0]
+        lo, hi = cloud[name]["bounds"]
+        z = cloud[name]["table_z"]
+        for key in ids:
+            start, steps = times[key]
+            plan["tracks"][key] = {
+                "members": parts[key]["members"],
+                "direction": direction,
+                "start": start,
+                "steps": steps,
+                "placement": layout[name],
+                "pivot": [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, z],
+                "peak": max(ceiling + 0.15, z + 0.5),
+            }
+    a = math.radians(pitch)
+    depth = max(edges[i] + heights[i] for i in range(2))
+    span = 2.12 * max(
+        half, aspect * (math.sin(a) * depth + math.cos(a) * ceiling * 0.65)
+    )
+    return span / max(1, aspect), pitch
+
+
+def compact_rig(plan):
+    """Identical motion needs only one Blender node, even with thousands of meshes."""
+    grouped = {}
+    for key in plan["order"]:
+        tr = plan["tracks"][key]
+        identity = (
+            tr["start"],
+            tr["steps"],
+            tr["direction"],
+            tuple(tr["placement"]),
+            tuple(tr["pivot"]),
+            tr["peak"],
+        )
+        if identity not in grouped:
+            grouped[identity] = (key, {**tr, "members": []})
+        grouped[identity][1]["members"].extend(tr["members"])
+    tracks = dict(grouped.values())
+    return {**plan, "order": list(tracks), "tracks": tracks}
+
+
 def generate(
     info,
     model,
@@ -290,8 +419,11 @@ def generate(
         "进件方向无效",
     )
     check(total * fps <= 36000, "总帧数超过 36000，请减少部件数量或降低帧率")
-    check(motion in ("smooth", "classic") and type(blur) is bool, "动作风格无效")
-    smooth = motion == "smooth"
+    check(
+        motion in ("smooth", "classic", "rapid") and type(blur) is bool, "动作风格无效"
+    )
+    rapid = motion == "rapid"
+    smooth = motion != "classic"
     if hero_seconds is None:
         hero_seconds = min(2, total * 0.23)
     check(
@@ -301,24 +433,7 @@ def generate(
     hero = round(hero_seconds * fps)
     frames = round(total * fps) - hero
     dial = model == "demo" and base == "Base"
-    lead = round((0.54 if smooth else 0.65) * fps)
-    hold = max(1, round((0.42 if smooth else 0.48) * fps))
-    gap = max(1, round(0.125 * fps))
-    count = len(order)
-    required = 8 * count + gap * (count - 1) if smooth else 10 * count
-    check(
-        frames >= required + lead + hold and (hero_seconds == 0 or hero >= 2),
-        f"时长不足，建议至少 {math.ceil((required + lead + hold + hero) / fps)} 秒",
-    )
-    placements = scatter(parts, base, dial)
-    if smooth:
-        weights = {
-            k: DIAL_MOTION[k][0] if dial else travel(parts[k], placements[k])
-            for k in order
-        }
-        lengths = timing(weights, frames - lead - hold - gap * (count - 1))
-    else:
-        beat = (frames - lead - hold) // count
+    check(hero_seconds == 0 or hero >= 2, "整机展示至少需要 2 帧")
     floor = {p["object"]: p.get("floor", p["bounds"][0][2]) for p in info["parts"]}
     plan = {
         "version": 2 if smooth else 1,
@@ -331,49 +446,76 @@ def generate(
     }
     if smooth:
         plan["blur"] = blur
-    cursor = lead
-    span = 0
-    ceiling = max(g["bounds"][1][2] for g in parts.values())
-    for key in order:
-        g = parts[key]
-        g["table_z"] = min(floor[n] for n in g["members"])
-        direction = directions.get(key, "-Z")
-        x, y, w, h = footprint(g, *placements[key])
-        span = max(
-            span,
-            (abs(x) + w) / aspect,
-            abs(y) + h + (g["bounds"][1][2] - g["table_z"]) * 0.45,
+    if rapid:
+        width, pitch = rapid_tracks(plan, parts, floor, directions, fps, aspect)
+    else:
+        lead = round((0.54 if smooth else 0.65) * fps)
+        hold = max(1, round((0.42 if smooth else 0.48) * fps))
+        gap = max(1, round(0.125 * fps))
+        count = len(order)
+        required = 8 * count + gap * (count - 1) if smooth else 10 * count
+        check(
+            frames >= required + lead + hold,
+            f"时长不足，建议至少 {math.ceil((required + lead + hold + hero) / fps)} 秒，或切换到快速装配",
         )
-        track = {"members": g["members"], "direction": direction, "start": cursor}
+        placements = scatter(parts, base, dial)
         if smooth:
-            lo, hi = g["bounds"]
-            peak = (
-                DIAL_MOTION[key][1] if dial else max(ceiling + 0.2, g["table_z"] + 0.78)
-            )
-            track.update(
-                steps=lengths[key],
-                placement=list(placements[key]),
-                pivot=[(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, g["table_z"]],
-                peak=peak,
-            )
-            cursor += lengths[key] + gap
+            weights = {
+                k: DIAL_MOTION[k][0] if dial else travel(parts[k], placements[k])
+                for k in order
+            }
+            lengths = timing(weights, frames - lead - hold - gap * (count - 1))
         else:
-            track["keys"] = poses(g, placements[key], direction, beat, ceiling)
-            cursor += beat
-        plan["tracks"][key] = track
-    width = 8.9 * max(1, (16 / 9) / aspect) if dial else max(7, span * 2.4 + 1.5)
-    pitch = 56 if dial else 66
+            beat = (frames - lead - hold) // count
+        cursor = lead
+        span = 0
+        ceiling = max(g["bounds"][1][2] for g in parts.values())
+        for key in order:
+            g = parts[key]
+            g["table_z"] = min(floor[n] for n in g["members"])
+            direction = directions.get(key, "-Z")
+            x, y, w, h = footprint(g, *placements[key])
+            span = max(
+                span,
+                (abs(x) + w) / aspect,
+                abs(y) + h + (g["bounds"][1][2] - g["table_z"]) * 0.45,
+            )
+            track = {"members": g["members"], "direction": direction, "start": cursor}
+            if smooth:
+                lo, hi = g["bounds"]
+                peak = (
+                    DIAL_MOTION[key][1]
+                    if dial
+                    else max(ceiling + 0.2, g["table_z"] + 0.78)
+                )
+                track.update(
+                    steps=lengths[key],
+                    placement=list(placements[key]),
+                    pivot=[(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, g["table_z"]],
+                    peak=peak,
+                )
+                cursor += lengths[key] + gap
+            else:
+                track["keys"] = poses(g, placements[key], direction, beat, ceiling)
+                cursor += beat
+            plan["tracks"][key] = track
+        width = 8.9 * max(1, (16 / 9) / aspect) if dial else max(7, span * 2.4 + 1.5)
+        pitch = 56 if dial else 66
     shots = [
         {
             "id": "assembly",
-            "name": "桌面散件自组装",
+            "name": "快速装配" if rapid else "桌面散件自组装",
             "seconds": frames / fps,
             "assembly": plan,
             "clean": True,
             "width": [width, width],
-            "yaw": [-5, -5],
+            "yaw": [0, 0] if rapid else [-5, -5],
             "pitch": [pitch, pitch],
-            "target": [0, 0, 0.38],
+            "target": [
+                0,
+                0,
+                max(p["bounds"][1][2] for p in parts.values()) / 2 if rapid else 0.38,
+            ],
             "style": "nordic",
             "worktop": True,
         },
@@ -428,8 +570,16 @@ def validate(shot):
         and plan["base"] not in tracks,
         "装配顺序无效",
     )
+    batches = plan.get("batches", [1] * len(order))
     check(
-        shot.get("frames", count) >= len(order) * 5 + 2,
+        isinstance(batches, list)
+        and all(type(n) is int and n > 0 for n in batches)
+        and sum(batches) == len(order)
+        and ("batches" not in plan or smooth),
+        "快速装配分批信息无效",
+    )
+    check(
+        shot.get("frames", count) >= len(batches) * 5 + 2,
         "组装镜头过短，请在散件自组装面板延长时长",
     )
     check(
@@ -440,7 +590,13 @@ def validate(shot):
     check(isinstance(plan.get("baseMembers"), list), "底座记录无效")
     names = list(plan.get("baseMembers", []))
     check(names, "底座不能为空")
-    for key in order:
+    batch_start = -1
+    first = 0
+    boundaries = iter(batches)
+    for index, key in enumerate(order):
+        same = index < first
+        if not same:
+            first += next(boundaries)
         tr = tracks[key]
         check(
             isinstance(tr, dict)
@@ -452,11 +608,13 @@ def validate(shot):
         start = tr["start"]
         check(
             type(start) is int
-            and start > last
+            and (start == batch_start if same else start > last)
             and isinstance(tr["direction"], str)
             and tr["direction"] in DIRECTIONS,
             "装配时段重叠或方向无效",
         )
+        if not same:
+            batch_start = start
         if smooth:
             check(
                 "keys" not in tr
@@ -475,7 +633,11 @@ def validate(shot):
             )
             output = shot.get("frames", count)
             check(
-                (last < 0 or (start - last) * output >= count)
+                (
+                    (start + tr["steps"] == last)
+                    if same
+                    else (last < 0 or (start - last) * output >= count)
+                )
                 and tr["steps"] * output >= 4 * count,
                 "帧率过低或镜头过短，请延长装配时长或提高帧率",
             )
@@ -547,6 +709,8 @@ class Rig:
         import bpy
         from mathutils import Matrix
 
+        if "batches" in plan:
+            plan = compact_rig(plan)
         self.plan = plan
         check(
             plan["signature"] == fingerprint(info),

@@ -153,6 +153,16 @@ def load(path, *, planning=False):
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     check(isinstance(data, dict), "Expected project object")
     keyframes.validate_state(data.get("sceneState", {}))
+    if "rhino" in data:
+        options = data["rhino"]
+        check(
+            isinstance(options, dict)
+            and set(options) <= {"quality", "partial", "cacheId"}
+            and options.get("quality", "standard")
+            in ("fast", "standard", "fine", "embedded")
+            and type(options.get("partial", False)) is bool,
+            "Invalid Rhino import settings",
+        )
     if planning:
         data["shots"] = [{"id": "inspect", "seconds": 2}]
     model = data.get("model")
@@ -333,6 +343,7 @@ def save(path, data):
 
 def geometry(job, shot):
     return {
+        **({"rhino": job["rhino"]} if "rhino" in job else {}),
         **(
             {"hidden": job["sceneState"]["hidden"]}
             if job.get("sceneState", {}).get("hidden")
@@ -395,6 +406,35 @@ def geometry(job, shot):
     }
 
 
+def reuse_rhino(job, out):
+    """Only Studio's worker can reuse the full mesh stream from a verified upload."""
+    root = os.getenv("D2V_STUDIO_MODELS")
+    source = Path(job["model"]).resolve()
+    folder = source.parent
+    key = job.get("rhino", {}).get("cacheId")
+    if (
+        not root
+        or not key
+        or folder.parent != Path(root).resolve()
+        or source.name != "source.3dm"
+    ):
+        return False
+    marker = folder / "ready.json"
+    if not marker.is_file():
+        raise ValueError("Rhino 网格缓存不可用，请重新导入")
+    info = json.loads(marker.read_text(encoding="utf8"))
+    if info.get("source") != job["model_sha256"] or info.get("cacheId") != key:
+        raise ValueError("Rhino 源文件或网格缓存发生变化，请重新导入")
+    digest = hashlib.sha256()
+    for name in ("rhino.json", "rhino.bin"):
+        with (folder / name).open("rb") as src, (out / name).open("wb") as dest:
+            for chunk in iter(lambda: src.read(4 * 1024 * 1024), b""):
+                digest.update(chunk)
+                dest.write(chunk)
+    check(digest.hexdigest() == key, "Rhino 网格缓存损坏，请重新导入")
+    return True
+
+
 def render(job, only):
     out = Path(job["out"])
     ids = {only} if isinstance(only, str) else only
@@ -406,7 +446,14 @@ def render(job, only):
             from .rhino_bridge import prepare
         else:
             from rhino_bridge import prepare
-        prepare(job["model"], out)
+        options = job.get("rhino", {})
+        if not reuse_rhino(job, out):
+            prepare(
+                job["model"],
+                out,
+                quality=options.get("quality", "standard"),
+                partial=options.get("partial", False),
+            )
     if job["mode"] != "inspect":
         for shot in selected:
             (out / shot["id"] / "complete.json").unlink(missing_ok=True)

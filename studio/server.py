@@ -131,17 +131,59 @@ def source(key):
     raise ValueError("本机缺少此模型，请先重新导入源文件")
 
 
+def import_options(folder):
+    path = folder / "import.json"
+    return read(path) if path.is_file() else {"quality": "standard", "partial": False}
+
+
+def rhino_report(folder):
+    report = read(folder / "rhino.json")
+    return {
+        "usable": len(report["parts"]),
+        "generated": report.get("generated", 0),
+        "instances": report.get("instances", 0),
+        "skipped": len(report["skipped"]),
+        "errors": report["errors"],
+        "quality": report.get("quality", "embedded"),
+        "repair": report.get("repair_error", ""),
+    }
+
+
+class ImportFailure(ValueError):
+    def __init__(self, folder):
+        self.report = rhino_report(folder)
+        n = len(self.report["errors"])
+        missing = sum(
+            reason == "Missing render mesh" for _, reason in self.report["errors"]
+        )
+        super().__init__(
+            f"可用 {self.report['usable']} 件，{missing} 件缺少渲染网格，{n - missing} 件不支持或无效。"
+        )
+
+
 def preview(key):
     model = source(key)
     folder = HOME / "models" / key
     folder.mkdir(parents=True, exist_ok=True)
     with PREVIEW:
         marker = folder / "ready.json"
+        rhino = Path(model).suffix.lower() == ".3dm"
+        ready = read(marker) if marker.is_file() else {}
         if (
             not marker.is_file()
             or not (folder / "preview.glb").is_file()
-            or read(marker).get("schema") != 2
+            or ready.get("schema") != 2
+            or not (folder / "model.json").is_file()
+            or (
+                rhino
+                and "cacheId" in ready
+                and (
+                    not (folder / "rhino.bin").is_file()
+                    or not (folder / "rhino.json").is_file()
+                )
+            )
         ):
+            marker.unlink(missing_ok=True)
             try:
                 d2v.render(
                     {
@@ -149,6 +191,7 @@ def preview(key):
                         "out": str(folder),
                         "mode": "inspect",
                         "web_preview": True,
+                        **({"rhino": import_options(folder)} if rhino else {}),
                         "shots": [{"id": "view"}],
                     },
                     None,
@@ -160,14 +203,7 @@ def preview(key):
             except ValueError as exc:
                 report = folder / "rhino.json"
                 if str(exc).startswith("Rhino import stopped") and report.exists():
-                    info = read(report)
-                    errors = info.get("errors", [])
-                    missing = sum(
-                        reason == "Missing render mesh" for _, reason in errors
-                    )
-                    raise ValueError(
-                        f"无法完整导入。可用 {len(info['parts'])} 件，{missing} 件缺少渲染网格，{len(errors) - missing} 件几何不支持或无效。请在 Rhino 中保存带渲染网格的副本或导出 GLB。"
-                    ) from exc
+                    raise ImportFailure(folder) from exc
                 raise
             except subprocess.CalledProcessError as exc:
                 report = folder / "rhino.json"
@@ -177,8 +213,19 @@ def preview(key):
                     ) from exc
                 raise ValueError("Blender 无法读取模型，检查文件和网格。") from exc
             require((folder / "preview.glb").stat().st_size > 32, "预览模型为空")
-            write(marker, {"key": key, "schema": 2})
-            (folder / "rhino.bin").unlink(missing_ok=True)
+            ready = {"key": key, "schema": 2}
+            if rhino:
+                digest = hashlib.sha256()
+                for name in ("rhino.json", "rhino.bin"):
+                    with (folder / name).open("rb") as f:
+                        for chunk in iter(lambda: f.read(BLOCK_SIZE), b""):
+                            digest.update(chunk)
+                with Path(model).open("rb") as f:
+                    ready.update(
+                        source=hashlib.file_digest(f, "sha256").hexdigest(),
+                        cacheId=digest.hexdigest(),
+                    )
+            write(marker, ready)
         return read(folder / "model.json")
 
 
@@ -186,8 +233,12 @@ RHINO_LIMIT = 2 * 1024**3
 BLOCK_SIZE = 4 * 1024**2
 
 
-def receive_rhino(stream, size):
+def receive_rhino(stream, size, quality="standard", partial=False):
     """Receive a local file without buffering the whole archive in Python."""
+    require(
+        quality in ("fast", "standard", "fine", "embedded") and type(partial) is bool,
+        "无效的 Rhino 导入选项",
+    )
     require(0 < size <= RHINO_LIMIT, "Rhino 3DM 文件为空或超过 2 GiB")
     base = HOME / "models"
     base.mkdir(parents=True, exist_ok=True)
@@ -203,6 +254,8 @@ def receive_rhino(stream, size):
                 sha.update(chunk)
                 sink.write(chunk)
                 remaining -= len(chunk)
+        if quality != "standard" or partial:
+            sha.update(f":v1:{quality}:{partial}".encode())
         key = sha.hexdigest()[:32]
         with LOCK:
             folder = base / key
@@ -210,7 +263,12 @@ def receive_rhino(stream, size):
             dest = folder / "source.3dm"
             if not dest.exists() or dest.stat().st_size != size:
                 pending.replace(dest)
+                (folder / "ready.json").unlink(missing_ok=True)
+            write(folder / "import.json", {"quality": quality, "partial": partial})
+    cached = (folder / "ready.json").is_file()
     preview(key)
+    if (folder / "rhino.json").is_file():
+        return {"key": key, "report": rhino_report(folder), "cached": cached}
     return {"key": key}
 
 
@@ -303,6 +361,13 @@ def checked(project):
         )
     config = copy.deepcopy(project)
     config["model"] = model
+    if Path(model).suffix.lower() == ".3dm":
+        folder = Path(model).parent
+        marker = folder / "ready.json"
+        ready = read(marker) if marker.is_file() else {}
+        config["rhino"] = import_options(folder)
+        if ready.get("cacheId"):
+            config["rhino"]["cacheId"] = ready["cacheId"]
     with LOCK:
         path = HOME / "validate.json"
         write(path, config)
@@ -405,7 +470,11 @@ def worker():
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     check=True,
-                    env={**os.environ, "PYTHONUTF8": "1"},
+                    env={
+                        **os.environ,
+                        "PYTHONUTF8": "1",
+                        "D2V_STUDIO_MODELS": str(HOME / "models"),
+                    },
                 )
             result = (
                 folder
@@ -612,7 +681,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(403)
             size = int(self.headers.get("Content-Length", "0"))
             if route == "/api/import/3dm":
-                return self.reply(receive_rhino(self.rfile, size))
+                return self.reply(
+                    receive_rhino(
+                        self.rfile,
+                        size,
+                        self.headers.get("X-Mesh-Quality", "standard"),
+                        self.headers.get("X-Partial") == "yes",
+                    )
+                )
             match = re.fullmatch("/api/import/(glb|obj)", route)
             require(
                 0 < size <= (150 * 1024 * 1024 if match else 2 * 1024 * 1024),
@@ -673,6 +749,8 @@ class Handler(BaseHTTPRequestHandler):
     def request_local(self, post):
         try:
             self.handle_api(post)
+        except ImportFailure as exc:
+            self.reply({"error": str(exc), "report": exc.report}, 400)
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
             pass
         except (

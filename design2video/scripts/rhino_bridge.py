@@ -42,7 +42,89 @@ def write_chunk(mesh, stream):
     return [len(vertices), len(faces), len(normals)]
 
 
-def prepare(path, out):
+def expanded(doc, r, layers, by_index, report):
+    """Yield visible leaf objects with their full instance path and world transform."""
+    defs = {str(d.Id): d for d in doc.InstanceDefinitions}
+    objects = {str(o.Attributes.ObjectId): o for o in doc.Objects}
+
+    def walk(obj, path, ancestry, xform):
+        attr = obj.Attributes
+        geo = obj.Geometry
+        guid = str(attr.ObjectId)
+        name = attr.Name or f"Part-{guid[:8]}"
+        layer = by_index.get(attr.LayerIndex)
+        if (
+            (not path and attr.IsInstanceDefinitionObject)
+            or not attr.Visible
+            or not visible(layer, layers)
+        ):
+            report["skipped"].append([name, "hidden or block definition"])
+            return
+        if isinstance(geo, (r.Curve, r.Point, r.TextDot)):
+            report["skipped"].append([name, "reference geometry"])
+            return
+        if isinstance(geo, r.InstanceReferenceGeometry):
+            ident = str(geo.ParentIdefId)
+            definition = defs.get(ident)
+            if not definition or ident in ancestry or len(path) >= 48:
+                report["errors"].append([name, "Missing or recursive block definition"])
+                return
+            children = definition.GetObjectIds()
+            if not children:
+                report["errors"].append([name, "Empty or unresolved linked block"])
+                return
+            xf = r.Transform.Multiply(xform, geo.Xform) if path else geo.Xform
+            branch = path + [(guid, attr.Name or definition.Name or name)]
+            report["instances"] += 1
+            for child in children:
+                item = objects.get(str(child))
+                if item is None:
+                    report["errors"].append([name, "Missing block member"])
+                else:
+                    yield from walk(item, branch, ancestry | {ident}, xf)
+            return
+        yield obj, layer, name, guid, path, xform
+
+    for obj in objects.values():
+        yield from walk(obj, [], set(), None)
+
+
+def has_mesh(geo, r):
+    try:
+        meshes = chunks(geo, r)
+        found = False
+        for m in meshes:
+            if m is None or not len(m.Faces) or not len(m.Vertices):
+                return False
+            found = True
+        return found
+    except TypeError:
+        return False
+
+
+def write_part(meshes, xf, stream):
+    start = stream.tell()
+    sizes = []
+    try:
+        for mesh in meshes:
+            if xf is not None and mesh is not None:
+                mesh = mesh.DuplicateMesh()
+                if not mesh.Transform(xf):
+                    raise ValueError("Invalid instance transform")
+                if xf.Determinant < 0:
+                    mesh.Flip(False, False, True)
+            sizes.append(write_chunk(mesh, stream))
+        if not sizes:
+            raise ValueError("Empty geometry")
+    except (TypeError, ValueError):
+        # A missing face must not shift every subsequent object's byte offsets.
+        stream.seek(start)
+        stream.truncate()
+        raise
+    return sizes
+
+
+def prepare(path, out, *, quality=None, partial=False):
     try:
         import rhino3dm as r
     except ImportError as exc:
@@ -51,6 +133,11 @@ def prepare(path, out):
         ) from exc
     if int(r.__version__.split(".")[0]) != 9 or int(r.__version__.split(".")[1]) < 2:
         raise ValueError("Requires rhino3dm>=9.2,<10")
+    if (
+        quality not in (None, "fast", "standard", "fine", "embedded")
+        or type(partial) is not bool
+    ):
+        raise ValueError("无效的 Rhino 网格设置")
     doc = r.File3dm.Read(str(path))
     if doc is None:
         raise ValueError(f"Cannot read Rhino file: {path}")
@@ -62,48 +149,76 @@ def prepare(path, out):
         "parts": parts,
         "skipped": skipped,
         "errors": errors,
+        "instances": 0,
+        "generated": 0,
+        "quality": quality or "embedded",
     }
+    leaves = list(expanded(doc, r, layers, by_index, report))
+    wanted = set()
+    if quality not in (None, "embedded"):
+        for obj, _, _, guid, _, _ in leaves:
+            geo = obj.Geometry
+            if isinstance(
+                geo, (r.Brep, r.Surface, r.Extrusion, r.SubD)
+            ) and not has_mesh(geo, r):
+                wanted.add(guid)
+    generated = {}
+    if wanted:
+        if __package__:
+            from . import rhino_mesher
+        else:
+            import rhino_mesher
+        try:
+            rebuilt = rhino_mesher.generate(path, wanted, quality, r)
+            generated = {o.Attributes.Name.lower(): o.Geometry for o in rebuilt.Objects}
+        except (ValueError, OSError) as exc:
+            report["repair_error"] = str(exc)
     with (out / "rhino.bin").open("wb") as stream:
-        for obj in doc.Objects:
+        for obj, layer, name, guid, branch, xf in leaves:
             attr, geo = obj.Attributes, obj.Geometry
-            layer = by_index.get(attr.LayerIndex)
-            name = attr.Name or f"Part-{str(attr.ObjectId)[:8]}"
-            if (
-                attr.IsInstanceDefinitionObject
-                or not attr.Visible
-                or not visible(layer, layers)
-            ):
-                skipped.append([name, "hidden or block definition"])
-                continue
-            if isinstance(geo, (r.Curve, r.Point, r.TextDot)):
-                skipped.append([name, "reference geometry"])
-                continue
+            mesh = generated.get(guid)
             try:
-                sizes = [write_chunk(m, stream) for m in chunks(geo, r)]
-                if not sizes:
-                    raise ValueError("Empty geometry")
+                sizes = write_part(
+                    [mesh] if mesh is not None else chunks(geo, r), xf, stream
+                )
             except (TypeError, ValueError) as exc:
-                errors.append([name, str(exc)])
+                errors.append(
+                    [
+                        name,
+                        "Missing render mesh"
+                        if guid in wanted and mesh is None
+                        else str(exc),
+                    ]
+                )
                 continue
-            parts.append(
-                {
-                    "name": name,
-                    "guid": str(attr.ObjectId),
-                    "layer": layer.FullPath if layer else "",
-                    "kind": type(geo).__name__,
-                    "rgb": list(attr.DrawColor(doc)[:3]),
-                    "chunks": sizes,
-                }
-            )
+            part = {
+                "name": name,
+                "guid": guid,
+                "layer": layer.FullPath if layer else "",
+                "kind": type(geo).__name__,
+                "rgb": list(attr.DrawColor(doc)[:3]),
+                "chunks": sizes,
+            }
+            if mesh is not None:
+                part["generated"] = True
+                report["generated"] += 1
+            if branch:
+                part["instancePath"] = branch
+                part["guid"] = "/".join([i for i, _ in branch] + [guid])
+            parts.append(part)
     (out / "rhino.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8"
+        json.dumps(report, ensure_ascii=False), encoding="utf8"
     )
-    if errors or not parts:
+    if (errors and not partial) or not parts:
         (out / "rhino.bin").unlink(missing_ok=True)
         raise ValueError(
             f"Rhino import stopped: {len(errors)} unsupported or incomplete objects, "
-            f"{len(parts)} usable. See {out / 'rhino.json'}. Save with render meshes or export a meshed copy."
+            f"{len(parts)} usable. See {out / 'rhino.json'}. "
+            + report.get(
+                "repair_error", "Save with render meshes or export a meshed copy."
+            )
         )
+    return report
 
 
 def read_geometry(stream, sizes):
@@ -191,19 +306,35 @@ def import_scene(out, bpy, scene, material, *, preview=False):
     report["preview_reduced"] = simplify
     report["mesh_faces"] = 0
     colors = {}
+    blocks = {}
     with (Path(out) / "rhino.bin").open("rb") as stream:
         for part in report["parts"]:
             reader = proxy_geometry if simplify else read_geometry
             verts, faces, normals = reader(stream, part.pop("chunks"))
-            report["mesh_faces"] += len(faces)
             mesh = bpy.data.meshes.new(part["name"])
             mesh.from_pydata(verts, [], faces)
+            if simplify:
+                # Clustering may collapse adjacent faces onto identical triangles.
+                mesh.validate(clean_customdata=False)
             mesh.update()
+            report["mesh_faces"] += len(mesh.polygons)
             if len(normals) == len(verts):
-                mesh.polygons.foreach_set("use_smooth", [True] * len(faces))
+                mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
                 mesh.normals_split_custom_set_from_vertices(normals)
             obj = bpy.data.objects.new(part["name"], mesh)
             scene.collection.objects.link(obj)
+            parent = None
+            prefix = ()
+            for ident, label in part.get("instancePath", []):
+                prefix += (ident,)
+                if prefix not in blocks:
+                    group = bpy.data.objects.new(label, None)
+                    scene.collection.objects.link(group)
+                    group.parent = parent
+                    blocks[prefix] = group
+                parent = blocks[prefix]
+            if parent:
+                obj.parent = parent
             part["object"] = obj.name
             for k in ("guid", "layer", "name"):
                 obj["rhino_" + k] = part[k]
