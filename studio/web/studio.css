@@ -1223,3 +1223,73 @@ dialog:has(#assemblyRows) {
   font-size: 11px;
   padding: 0 3px;
 }
+#directorTools {
+  padding: 12px 15px;
+  background: #202428;
+  border-bottom: 1px solid var(--edge);
+}
+#directorTools .inline {
+  gap: 7px;
+}
+#directorTools button {
+  flex: 1;
+  padding: 0 6px;
+  font-size: 12px;
+  gap: 5px;
+}
+#directorTools small {
+  display: block;
+  margin-top: 7px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+#proof {
+  color: var(--key);
+}
+.filmTabs {
+  margin-bottom: 18px;
+}
+.filmTabs button {
+  flex: 1;
+}
+#templateGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+#templateGrid button {
+  height: 76px;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 7px;
+  background: #282c30;
+  padding-left: 15px;
+}
+#templateGrid button:hover {
+  border-color: #819465;
+  color: var(--key);
+}
+#templateGrid p {
+  grid-column: 1/-1;
+}
+#dialogBody:has(#cutOptions) h3 {
+  margin: 18px 0 10px;
+}
+#overlayList button {
+  color: var(--key);
+}
+#overlayList {
+  max-height: 145px;
+  overflow: auto;
+}
+#planForm .note {
+  margin-top: 9px;
+}
+#direct {
+  padding-inline: 5px;
+}
+@media (max-width: 1350px) {
+  #direct svg {
+    display: none;
+  }
+}

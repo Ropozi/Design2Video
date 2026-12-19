@@ -4,9 +4,15 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.10.2/Design2Video-Studio-0.10.2-Windows-x64.zip) · [v0.10.2 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.10.2) · [工作台手册](studio/README.md) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.11.0/Design2Video-Studio-0.11.0-Windows-x64.zip) · [v0.11.0 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.11.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
 ![Design2Video Studio 三维场景编辑，左侧零件树，中间为 Dial 展开状态，右侧变换和动画曲线，下方是五条独立轨道](docs/workspace.png)
+
+## v0.11.0 · 工程统一与可靠性升级
+
+[观看 12 秒 Dial 样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.11.0/Dial-Competition.mp4) · [样片工程](examples/Dial-Competition.json) · [工程迁移与复核操作](studio/PROJECTS.md) · [空间示例](design2video/assets/listening.json)
+
+Studio 可以打开 8 个示例工程，保留导演标注和构图目标。用「试渲本镜」检查首、中、尾帧，依据队列提示修正构图并复核。通过项目菜单导出可供 CLI 使用的工程包。
 
 ## v0.10.2 · 快速装配与 Rhino 网格恢复
 
@@ -46,11 +52,11 @@ python studio/server.py
 ```
 
 1. 通过内置 Orris 示例熟悉操作，或导入自包含 GLB、独立 OBJ 或 Rhino 3DM。
-2. 点击「自动分镜」，选择时长和优先展示的零件。拖动镜头调整顺序，编辑起止机位、视野、光照、材质和文字。
+2. 点击「导演与模板」，选择时长和优先展示的零件。拖动镜头调整顺序，编辑起止机位、视野、光照、材质和文字。
 3. 在「实时 3D」里环绕、缩放、点选零件并采用当前视角。实时材质与灯光为近似预览。用 Blender 预览分镜来核对最终渲染效果。
 4. 从「渲染队列」查看进度和保存成片。项目名菜单提供自动保存以外的项目管理、JSON 导入导出和退出工作台功能。
 
-默认服务绑定 127.0.0.1:8739。仅导入可信模型。Studio 目前编辑单个产品的多镜头工程。空间、剖切、竞赛等高级模板继续使用下方命令行和 Codex Skill 工作流。Studio 工程 JSON 用本机标识引用模型，不包含源文件。
+默认服务绑定 127.0.0.1:8739。仅导入可信模型。Studio 目前编辑单个产品的多镜头工程。支持空间、剖切、竞赛和技术标注等高级模板。Studio 工程 JSON 用本机标识引用模型，不包含源文件。
 
 ## 用 Codex 制作第一条短片
 
@@ -454,8 +460,8 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.10.2 支持镜头内的零件变换轨道、静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.11.0 支持镜头内的零件变换轨道、静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
-运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 覆盖参数、缓存、Rhino 读取、转场和视频编码测试，Blender 实渲需本地运行。
+运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 配置覆盖参数、缓存、CAD 读取、转场、视频编码，以及使用固定 Blender 版本的 CPU 实渲检查。
 
 工作流借鉴 [Show Lab / Code2Video](https://github.com/showlab/Code2Video) 的规划、代码执行与视觉复核思路。本项目独立实现，以真实三维模型和可编辑镜头为核心。

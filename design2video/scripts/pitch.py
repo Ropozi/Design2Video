@@ -311,7 +311,10 @@ def draw(im, job, shot, i, tracking, family, warnings):
     ink = "#F9F6E9" if shot.get("ink") == "light" else "#112D31"
     accent = "#F56A2A" if shot.get("ink") == "light" else "#BF491B"
     draw = ImageDraw.Draw(im)
-    number = next(j for j, s in enumerate(job["shots"], 1) if s["id"] == shot["id"])
+    number = job.get("proof_index") or next(
+        j for j, s in enumerate(job["shots"], 1) if s["id"] == shot["id"]
+    )
+    total = job.get("proof_total", len(job["shots"]))
 
     def line(text, x, y, scale, limit, kind="sans", align="lm", color=ink):
         if not text:
@@ -335,7 +338,7 @@ def draw(im, job, shot, i, tracking, family, warnings):
     x = 0.056 * w
     line(f"{number:02}    /    {STAGES[stage]}", x, 0.095 * h, 0.023, 0.32)
     line(
-        f"{number:02}    —    {len(job['shots']):02}",
+        f"{number:02}    —    {total:02}",
         0.945 * w,
         0.095 * h,
         0.021,
@@ -345,7 +348,7 @@ def draw(im, job, shot, i, tracking, family, warnings):
     stroke = max(1, round(0.002 * u))
     draw.line((x, 0.137 * h, 0.944 * w, 0.137 * h), fill=ink, width=stroke)
     draw.line(
-        (x, 0.137 * h, x + 0.888 * w * (number - 1 + t) / len(job["shots"]), 0.137 * h),
+        (x, 0.137 * h, x + 0.888 * w * (number - 1 + t) / total, 0.137 * h),
         fill=accent,
         width=2 * stroke,
     )
@@ -494,6 +497,10 @@ def compile_plan(config, info, brief, duration):
             "materials",
             "hdri",
             "measurement_mm",
+            "roles",
+            "sceneState",
+            "rhino",
+            "schemaVersion",
         )
         if k in config
     }
@@ -511,7 +518,11 @@ def compile_plan(config, info, brief, duration):
             "pitch": list(pitch),
             "shift": 0.15,
             "ease": "cinematic",
-            "jury": {"stage": stage, "title": title, "note": note},
+            "jury": {
+                "stage": stage,
+                "title": title,
+                **({"note": note} if note else {}),
+            },
             **extra,
         }
 
@@ -697,7 +708,7 @@ def run(api, argv):
                     except ValueError:
                         pass
         pending = root / ".d2v-proposed.json"
-        api.save(pending, project)
+        api.save(pending, api.projects.migrate(project))
         api.load(pending)
         pending.replace(path)
     job = api.load(path)

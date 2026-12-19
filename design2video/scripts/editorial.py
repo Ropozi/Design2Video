@@ -60,6 +60,21 @@ def face(override, size, serif):
     return ImageFont.load_default(size=size)
 
 
+def cjk_font():
+    return next(
+        (
+            path
+            for path in (
+                "C:/Windows/Fonts/msyh.ttc",
+                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                "/System/Library/Fonts/PingFang.ttc",
+            )
+            if Path(path).is_file()
+        ),
+        None,
+    )
+
+
 def lockup(job, shot, index):
     brand = job["brand"]
     w, h = job["size"]
@@ -77,11 +92,7 @@ def lockup(job, shot, index):
             return
         path = brand.get("display" if serif else "sans")
         if not path and not value.isascii():
-            path = job.get("font") or (
-                "C:/Windows/Fonts/msyh.ttc"
-                if Path("C:/Windows/Fonts/msyh.ttc").exists()
-                else None
-            )
+            path = job.get("font") or cjk_font()
         size = max(8, round(unit * scale))
         while True:
             font = face(path, size, serif)
@@ -284,17 +295,7 @@ def chapter(job, shot):
         serif = key == "title"
         font_path = brand.get("display" if serif else "sans")
         if not value.isascii() and not font_path:
-            font_path = job.get("font") or next(
-                (
-                    p
-                    for p in (
-                        "C:/Windows/Fonts/msyh.ttc",
-                        "/System/Library/Fonts/PingFang.ttc",
-                    )
-                    if Path(p).is_file()
-                ),
-                None,
-            )
+            font_path = job.get("font") or cjk_font()
         size = max(10, round(scale * unit))
         font = face(font_path, size, serif)
         while font.getlength(value) > 0.36 * w and size > 8:

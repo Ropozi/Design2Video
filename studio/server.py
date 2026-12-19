@@ -19,6 +19,7 @@ import time
 import urllib.request
 import uuid
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -31,10 +32,12 @@ import assembly
 import d2v
 import director
 import keyframes
+import projects
 
 if FROZEN:
     d2v.HERE = ROOT / "design2video" / "scripts"
     d2v.WORKER = d2v.HERE / "studio.py"
+    d2v.graphics.PROJECT_POINTS = d2v.HERE / "project_points.py"
     d2v.DEMO = d2v.HERE.parent / "assets" / "dial.json"
     if os.name == "nt":
         import ctypes
@@ -60,45 +63,11 @@ HOME = (
     / "Design2Video"
     / "Studio"
 )
-MODES = {"film": "film.mp4", "board": "board.jpg", "poster": "cover.png"}
-KEYS = {
-    "sceneState",
-    "model",
-    "size",
-    "fps",
-    "samples",
-    "style",
-    "shots",
-    "name",
-    "brand",
-    "hdri",
-    "materials",
-}
-SHOT = {
-    "tracks",
-    "assembly",
-    "worktop",
-    "id",
-    "name",
-    "seconds",
-    "yaw",
-    "pitch",
-    "lens",
-    "width",
-    "target",
-    "slide",
-    "lift",
-    "shift",
-    "label",
-    "caption",
-    "ink",
-    "ease",
-    "style",
-    "sweep",
-    "fstop",
-    "rack",
-    "clean",
-    "materials",
+MODES = {
+    "film": "film.mp4",
+    "board": "board.jpg",
+    "proof": "board.jpg",
+    "poster": "cover.png",
 }
 
 
@@ -305,60 +274,8 @@ def upload(ext, data):
 
 
 def checked(project):
-    require(
-        isinstance(project, dict) and not set(project) - KEYS,
-        "请使用 Studio 工程，完整 CLI 工程请在命令行中渲染",
-    )
+    project = projects.studio(project)
     model = source(project.get("model"))
-    require(
-        all(k in project for k in ("size", "fps", "samples")),
-        "缺少画幅、帧率或采样参数",
-    )
-    require(
-        isinstance(project.get("shots"), list) and 1 <= len(project["shots"]) <= 64,
-        "分镜应为 1–64 个",
-    )
-    require(
-        isinstance(project.get("name"), str)
-        and 1 <= len(project["name"].strip()) <= 80,
-        "请填写项目名称",
-    )
-
-    def materials(rules):
-        require(
-            isinstance(rules, dict)
-            and all(
-                isinstance(k, str)
-                and isinstance(v, dict)
-                and set(v) <= {"color", "type", "scale", "roughness"}
-                for k, v in rules.items()
-            ),
-            "材质格式错误",
-        )
-
-    materials(project.get("materials", {}))
-    for shot in project["shots"]:
-        require(isinstance(shot, dict) and set(shot) <= SHOT, "分镜包含不支持的参数")
-        require(
-            isinstance(shot.get("name"), str) and len(shot["name"]) <= 80,
-            "分镜名称无效",
-        )
-        require(all(k in shot for k in ("width", "yaw", "pitch")), "缺少相机角度或视野")
-        materials(shot.get("materials", {}))
-    if "brand" in project:
-        require(
-            isinstance(project["brand"], dict)
-            and set(project["brand"]) <= {"accent", "series", "edition", "mark"},
-            "不接受外部品牌文件",
-        )
-    if "hdri" in project:
-        env = project["hdri"]
-        require(
-            isinstance(env, dict)
-            and set(env) <= {"path", "rotation", "strength"}
-            and re.fullmatch(r"builtin:[a-zA-Z0-9_-]+", str(env.get("path", ""))),
-            "仅支持内置 HDRI",
-        )
     config = copy.deepcopy(project)
     config["model"] = model
     if Path(model).suffix.lower() == ".3dm":
@@ -390,7 +307,7 @@ def recent(kind):
 
 
 def save_project(data):
-    project = data["project"]
+    project = projects.studio(data["project"])
     checked(project)
     key = data.get("id") or uuid.uuid4().hex
     require(re.fullmatch(ID, key), "项目编号错误")
@@ -413,7 +330,7 @@ def enqueue(data):
     mode = data["mode"]
     require(mode in MODES, "导出类型错误")
     config = checked(data["project"])
-    if mode == "poster":
+    if mode in ("poster", "proof"):
         require(data["shot"] in {s["id"] for s in config["shots"]}, "镜头编号无效")
     key = uuid.uuid4().hex
     folder = HOME / "jobs" / key
@@ -429,6 +346,13 @@ def enqueue(data):
         if mode == "poster"
         else sum(min(3, round(s["seconds"] * config["fps"])) for s in config["shots"]),
     }
+    if mode == "proof":
+        shot = next(s for s in config["shots"] if s["id"] == data["shot"])
+        record.update(
+            shot=shot["id"],
+            total=min(3, round(shot["seconds"] * config["fps"])),
+            name=config["name"] + " · " + shot["name"],
+        )
     if mode == "poster":
         record["shot"] = data["shot"]
         record["frame"] = int(data["frame"])
@@ -455,13 +379,17 @@ def worker():
             cmd = [
                 sys.executable,
                 str(d2v.HERE / "d2v.py"),
-                "render" if mode == "film" else mode,
+                "render" if mode == "film" else "board" if mode == "proof" else mode,
                 str(folder / "project.json"),
                 "-o",
                 str(folder),
             ]
             if FROZEN:
                 cmd[1] = "--worker"
+            if mode in ("board", "proof"):
+                cmd.append("--audit")
+            if mode == "proof":
+                cmd.extend(["--shot", item["shot"]])
             if mode == "poster":
                 cmd.extend(["--shot", item["shot"], "--frame", str(item["frame"])])
             with (folder / "render.log").open("wb") as log:
@@ -482,18 +410,28 @@ def worker():
                     "render"
                     if mode == "film"
                     else "board"
-                    if mode == "board"
+                    if mode in ("board", "proof")
                     else "poster/" + item["shot"]
                 )
                 / MODES[mode]
             )
             require(result.stat().st_size > 0, "未找到成片")
+            if mode in ("proof", "board", "film"):
+                review = collect_review(folder, result.parent)
+                item["warnings"] = review["warnings"]
+                item["checks"] = review["checks"]
             item.update(
                 state="done",
                 result=str(result.relative_to(folder)).replace(chr(92), "/"),
                 size=result.stat().st_size,
             )
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            subprocess.SubprocessError,
+        ) as exc:
             item.update(state="error", message=str(exc)[:300])
         finally:
             write(path, item)
@@ -528,9 +466,7 @@ def auto_plan(body):
     }
     shots = []
     for shot in proposal["shots"]:
-        frame = shot.pop("framing")
-        shot.pop("auto_detail", None)
-        shot.pop("overlays", None)
+        frame = shot["framing"]
         shot["name"] = (frame.get("part") or names.get(frame["purpose"], "细节"))[:70]
         shots.append(shot)
     checked({**project, "shots": shots})
@@ -563,6 +499,127 @@ def assembly_plan(body):
     )
 
 
+def bundle(project):
+    """Write an explicit, local CLI transfer copy. Include only this project's model."""
+    config = checked(project)
+    model = config["model"]
+    folder = HOME / "exports" / uuid.uuid4().hex
+    folder.mkdir(parents=True)
+    result = folder / "project.zip"
+    with zipfile.ZipFile(result, "x", allowZip64=True) as z:
+        if model not in ("demo", "orris"):
+            config["model"] = "model" + Path(model).suffix
+            z.write(model, config["model"])
+        if "rhino" in config:
+            config["rhino"].pop("cacheId", None)
+        z.writestr(
+            "project.json",
+            json.dumps(config, ensure_ascii=False, indent=2).encode("utf8"),
+        )
+    return {"url": "/api/bundle/" + folder.name, "bytes": result.stat().st_size}
+
+
+def plan_film(body):
+    project = projects.studio(body["project"])
+    checked(project)
+    seconds = body.get("seconds", 30)
+    require(type(seconds) is int and 6 <= seconds <= 180, "时长为 6–180 秒")
+    brief = body.get("brief", {})
+    require(
+        isinstance(brief, dict) and "drawing" not in brief,
+        "请使用内置轮廓或在 CLI 指定外部草图",
+    )
+    info = preview(project["model"])
+    mode = body["kind"]
+    config = {k: v for k, v in project.items() if k not in ("shots", "space")}
+    if mode == "competition":
+        result = d2v.pitch.compile_plan(config, info, brief, seconds)
+    else:
+        require(mode in ("product", "listening", "study"), "未知导演模式")
+        if mode != "product":
+            space = {
+                "set": mode,
+                "long_edge_m": body.get("length"),
+                "props": body.get("props", True),
+            }
+            d2v.spatial.layout(space, info)
+            config["space"] = space
+        result = director.plan(config, info, brief, seconds)
+        names = {
+            "opening": "开场全景",
+            "closing": "产品定格",
+            "overview": "整体展示",
+            "concept": "造型展示",
+        }
+        for shot in result["shots"]:
+            framing = shot["framing"]
+            shot["name"] = (
+                framing.get("part") or names.get(framing["purpose"], "细节")
+            )[:70]
+    result["name"] = brief.get("title") or project["name"]
+    result = projects.studio(result)
+    checked(result)
+    return result
+
+
+def collect_review(folder, root):
+    report = read(root / "report.json")
+    checks = {}
+    for shot in read(folder / "project.json")["shots"]:
+        name = shot["id"]
+        path = root / name / "checks.json"
+        if path.is_file():
+            issues = sorted({issue for row in read(path) for issue in row["issues"]})
+            if issues:
+                checks[name] = issues
+    warnings = report.get("warnings", [])
+    for name, item in read(root / "quality.json").items():
+        for flag in item.get("flags", []):
+            warnings.append(
+                f"{name} · 第 {flag['frame']} 帧 · {', '.join(flag['issues'])}"
+            )
+    return {"warnings": warnings[:50], "checks": checks}
+
+
+def repair(body):
+    require(re.fullmatch(ID, body["id"]), "无效任务")
+    folder = HOME / "jobs" / body["id"]
+    entry = read(folder / "info.json")
+    require(
+        entry["state"] == "done" and entry["mode"] in ("board", "proof"),
+        "仅支持已完成的分镜复核",
+    )
+    draft = projects.studio(body["project"])
+    config = checked(draft)
+    snapshot = read(folder / "project.json")
+    original = {s["id"]: s for s in snapshot["shots"]}
+    require(
+        config["model"] == snapshot["model"]
+        and config["size"] == snapshot["size"]
+        and config["fps"] == snapshot["fps"]
+        and config.get("sceneState") == snapshot.get("sceneState")
+        and config.get("space") == snapshot.get("space"),
+        "模型、画幅或场景已更改，请重新复核",
+    )
+    parts = {p["object"]: p for p in read(folder / "board" / "model.json")["parts"]}
+    changed = []
+    for s in draft["shots"]:
+        sid = s["id"]
+        if sid not in entry.get("checks", {}):
+            continue
+        require(s == original[sid], "镜头已更改，请重新复核")
+        if director.fix(
+            s,
+            read(folder / "board" / sid / "checks.json"),
+            parts,
+            draft["size"][0] / draft["size"][1],
+        ):
+            changed.append(sid)
+    require(changed, "没有可以自动修正的镜头，请手动调整")
+    checked(draft)
+    return {"project": draft, "changed": changed}
+
+
 def dispatch(route, body):
     if route == "/api/explode":
         model = body["model"]
@@ -580,8 +637,21 @@ def dispatch(route, body):
     if route == "/api/save":
         return save_project(body)
     if route == "/api/check":
-        checked(body)
-        return {"valid": True}
+        project = projects.studio(body)
+        checked(project)
+        return {"valid": True, "project": project}
+    if route == "/api/template":
+        name = body["template"]
+        require(name in projects.TEMPLATES, "未知模板")
+        project = projects.studio(read(d2v.DEMO.with_name(name + ".json")))
+        checked(project)
+        return project
+    if route == "/api/director":
+        return plan_film(body)
+    if route == "/api/bundle":
+        return bundle(body["project"])
+    if route == "/api/repair":
+        return repair(body)
     if route == "/api/queue":
         return enqueue(body)
     if route == "/api/cancel":
@@ -667,18 +737,32 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 start += len(chunk)
 
+    def forbidden(self):
+        self.send_error(403)
+        # On Windows a close with unread POST data can reset the connection
+        # before the client receives the denial. Discard at most one small
+        # buffer after rejecting. Never parse or dispatch the request body.
+        if self.command == "POST":
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if 0 < size <= 8192:
+                    self.connection.settimeout(0.25)
+                    self.rfile.read1(size)
+            except (ValueError, OSError):
+                return
+
     def handle_api(self, post):
         addr = f"127.0.0.1:{self.server.server_port}"
         if (
             self.headers.get("Host") != addr
             or self.headers.get("Origin", f"http://{addr}") != f"http://{addr}"
         ):
-            return self.send_error(403)
+            return self.forbidden()
         url = urlsplit(self.path)
         route = url.path
         if post:
             if self.headers.get("X-Studio") != TOKEN:
-                return self.send_error(403)
+                return self.forbidden()
             size = int(self.headers.get("Content-Length", "0"))
             if route == "/api/import/3dm":
                 return self.reply(
@@ -727,7 +811,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(jobs())
         project = re.fullmatch(f"/api/project/({ID})", route)
         if project:
-            return self.reply(read(HOME / "projects" / project[1] / "project.json"))
+            return self.reply(
+                projects.studio(read(HOME / "projects" / project[1] / "project.json"))
+            )
+        package = re.fullmatch(f"/api/bundle/({ID})", route)
+        if package:
+            return self.file(HOME / "exports" / package[1] / "project.zip", True)
         model = re.fullmatch(f"/api/mesh/({MODEL})", route)
         if model:
             return self.file(HOME / "models" / model[1] / "preview.glb")

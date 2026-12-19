@@ -406,7 +406,7 @@ export function workspace({
   function edit(fn, auto = true, preview = false) {
     const { s } = ctx(),
       fixed = locked();
-    if (s.assembly || !selection.length) return;
+    if (s.assembly || directorOnly(s) || !selection.length) return;
     const set = selected(),
       t = tick(),
       tracks = (s.tracks || []).slice();
@@ -446,10 +446,13 @@ export function workspace({
       });
     }
   }
+  function directorOnly(s) {
+    return !!(s.parts || s.section || s.spin || s.lineup);
+  }
   function toolsUI() {
     const { s } = ctx(),
       tr = primary(),
-      active = !!tr && !s.assembly;
+      active = !!tr && !s.assembly && !directorOnly(s);
     $("viewModes").innerHTML =
       Object.entries(tools)
         .map(([k, [ic, title]]) => btn(k, "", ic, title))
@@ -483,6 +486,11 @@ export function workspace({
     if (s.assembly) {
       box.innerHTML = `<p>${s.assembly.batches ? "快速装配按批次显示。拖动菱形可同步调整整批的抬起和落位时间。" : s.assembly.version === 2 ? "拖动轨道两端的菱形，调整抬起和落位时间。" : "经典装配保留原始采样。切换丝滑装配后可编辑时序。"}</p>${btn("rebuild", "编辑装配顺序", "Boxes")}`;
       $("rebuild").onclick = assembly;
+      return;
+    }
+    if (directorOnly(s)) {
+      box.innerHTML =
+        "<p>此镜头使用专用动画。请在分镜的导演参数中调整或添加独立镜头后编辑变换轨道。</p>";
       return;
     }
     if (!active) {
@@ -525,7 +533,7 @@ export function workspace({
   }
   function values() {
     const tr = primary();
-    if (!tr || ctx().s.assembly) return null;
+    if (!tr || ctx().s.assembly || directorOnly(ctx().s)) return null;
     const preview =
       draft?.tracks.find((t) => t.members.includes(tr.members[0])) || tr;
     const v = sample(preview, tick());

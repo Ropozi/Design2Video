@@ -13,3 +13,39 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
+  blender:
+    name: Blender 5.1.2 · cutaway, projection and room
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk libxkbcommon0 libgl1 libxi6 libxrender1 libxxf86vm1 libxfixes3 libsm6
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: ~/blender-5.1.2-linux-x64.tar.xz
+          key: blender-5.1.2-linux-x64-aaccb355
+      - name: Verify and unpack Blender
+        shell: bash
+        run: |
+          cd "$HOME"
+          archive=blender-5.1.2-linux-x64.tar.xz
+          if [[ ! -f "$archive" ]]; then
+            curl --fail --location --retry 3 "https://download.blender.org/release/Blender5.1/$archive" -o "$archive"
+          fi
+          echo "aaccb355f50183979b698bcce7467103a76261b5fa59f4972295842662a285fb  $archive" | sha256sum -c -
+          tar -xf "$archive"
+          echo "$HOME/blender-5.1.2-linux-x64" >> "$GITHUB_PATH"
+      - run: python tests/manual/render_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blender-smoke
+          path: |
+            build/render-smoke/**/board.jpg
+            build/render-smoke/**/report.json
+            build/render-smoke/**/film.mp4
+          retention-days: 7

@@ -1,0 +1,304 @@
+{
+  "model": "demo",
+  "fps": 24,
+  "size": [
+    1920,
+    1080
+  ],
+  "samples": 12,
+  "style": "competition",
+  "measurement_mm": 100,
+  "shots": [
+    {
+      "id": "outline",
+      "seconds": 1.5,
+      "jury": {
+        "stage": "sketch",
+        "title": "从轮廓开始",
+        "note": "旋钮与按键，分置两侧。"
+      },
+      "yaw": [
+        -20,
+        12
+      ],
+      "pitch": [
+        32,
+        42
+      ],
+      "width": [
+        5.3,
+        4.88
+      ],
+      "shift": 0.146,
+      "ease": "cinematic",
+      "name": "从轮廓开始"
+    },
+    {
+      "id": "before",
+      "seconds": 1.0,
+      "jury": {
+        "stage": "problem",
+        "title": "如何一眼区分？",
+        "note": "对照方案  ·  同色按键"
+      },
+      "yaw": [
+        24,
+        24
+      ],
+      "pitch": [
+        48,
+        48
+      ],
+      "width": [
+        4.85,
+        4.85
+      ],
+      "shift": 0.146,
+      "ease": "cinematic",
+      "materials": {
+        "Key": {
+          "type": "matte",
+          "color": "#333437"
+        },
+        "Pointer": {
+          "type": "matte",
+          "color": "#29292A"
+        },
+        "Index ring": {
+          "type": "matte",
+          "color": "#262626"
+        }
+      },
+      "name": "如何一眼区分？"
+    },
+    {
+      "id": "after",
+      "seconds": 1.5,
+      "jury": {
+        "stage": "solution",
+        "title": "给主键一抹橙",
+        "note": "用色彩区分操作层级。"
+      },
+      "yaw": [
+        24,
+        24
+      ],
+      "pitch": [
+        48,
+        48
+      ],
+      "width": [
+        4.85,
+        4.85
+      ],
+      "shift": 0.146,
+      "ease": "cinematic",
+      "transition": {
+        "type": "wipe",
+        "frames": 6
+      },
+      "name": "给主键一抹橙"
+    },
+    {
+      "id": "layers",
+      "seconds": 1.5,
+      "jury": {
+        "stage": "development",
+        "title": "由下至上",
+        "note": "底座、电路、外壳与旋钮。"
+      },
+      "yaw": [
+        15,
+        -14
+      ],
+      "pitch": [
+        18,
+        24
+      ],
+      "width": [
+        6.4,
+        5.25
+      ],
+      "shift": 0.146,
+      "ease": "cinematic",
+      "lift": [
+        1.16,
+        0
+      ],
+      "parts": {
+        "Circuit": [
+          0,
+          0,
+          0.68
+        ],
+        "Body": [
+          0,
+          0,
+          1.34
+        ],
+        "Dial": [
+          0,
+          0,
+          2.28
+        ]
+      },
+      "spread": [
+        1,
+        0
+      ],
+      "name": "由下至上"
+    },
+    {
+      "id": "cutaway",
+      "seconds": 1.75,
+      "jury": {
+        "stage": "section",
+        "title": "结构验证",
+        "note": "剖切示意  ·  非制造图纸"
+      },
+      "yaw": [
+        -12,
+        14
+      ],
+      "pitch": [
+        12,
+        21
+      ],
+      "width": [
+        4.45,
+        4.32
+      ],
+      "shift": 0.146,
+      "ease": "cinematic",
+      "section": {
+        "axis": "y",
+        "side": "low",
+        "travel": [
+          -0.04,
+          0.67
+        ],
+        "targets": [
+          "Body"
+        ],
+        "color": "#EF6526"
+      },
+      "name": "壳内的布局"
+    },
+    {
+      "id": "reach",
+      "seconds": 1.5,
+      "jury": {
+        "stage": "ergonomics",
+        "title": "指尖接触区",
+        "note": "旋钮主体外径  ·  比例假设",
+        "measure": {
+          "target": "Wheel",
+          "axis": "x",
+          "anchor": [
+            0,
+            0.5,
+            1
+          ],
+          "offset": -0.125
+        }
+      },
+      "yaw": [
+        0,
+        0
+      ],
+      "pitch": [
+        77,
+        82
+      ],
+      "width": [
+        4.74,
+        4.55
+      ],
+      "shift": 0.146,
+      "ease": "cinematic",
+      "name": "指尖接触区"
+    },
+    {
+      "id": "finishes",
+      "seconds": 2.0,
+      "jury": {
+        "stage": "cmf",
+        "title": "三种触感",
+        "note": "外壳材料与表面处理提案"
+      },
+      "yaw": [
+        18,
+        -12
+      ],
+      "pitch": [
+        27,
+        33
+      ],
+      "width": [
+        9.4,
+        9.25
+      ],
+      "shift": 0,
+      "ease": "cinematic",
+      "lineup": [
+        {
+          "name": "白瓷",
+          "materials": {
+            "Housing": {
+              "type": "ceramic",
+              "color": "#F0E8D8"
+            }
+          }
+        },
+        {
+          "name": "雾绿",
+          "materials": {
+            "Housing": {
+              "type": "matte",
+              "color": "#668D7D"
+            }
+          }
+        },
+        {
+          "name": "胡桃木",
+          "materials": {
+            "Housing": {
+              "type": "walnut",
+              "color": "#955637"
+            }
+          }
+        }
+      ],
+      "name": "三种触感"
+    },
+    {
+      "id": "end",
+      "seconds": 1.5,
+      "jury": {
+        "stage": "final",
+        "title": "Dial",
+        "note": "桌面旋钮控制器"
+      },
+      "yaw": [
+        -30,
+        -12
+      ],
+      "pitch": [
+        18,
+        24
+      ],
+      "width": [
+        4.46,
+        4.87
+      ],
+      "shift": 0.146,
+      "ease": "cinematic",
+      "style": "nocturne",
+      "ink": "light",
+      "sweep": 360,
+      "name": "Dial"
+    }
+  ],
+  "schemaVersion": 1,
+  "name": "Dial · 从轮廓到内部结构"
+}

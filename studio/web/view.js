@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { sceneCues } from "./scene-cues.js";
 import { sample, transform } from "./tracks.js";
 import { continuousPose } from "./motion.js";
 
@@ -136,9 +137,9 @@ export function makeView(canvas, onPick, onOrbit, onBox) {
       if (light && model) onOrbit(false);
     }, 190);
   }
-  function tracks(list, t) {
-    if (!list?.length && !manual) return;
-    const targets = new Map();
+  let cues;
+  function tracks(list, t, targets = new Map()) {
+    if (!list?.length && !manual && !targets.size) return;
     for (const tr of list || []) {
       const m = model.matrix.clone();
       transform(m, model.matrix.clone(), tr.pivot, sample(tr, t));
@@ -150,7 +151,7 @@ export function makeView(canvas, onPick, onOrbit, onBox) {
       if (delta) m.matrix.premultiply(delta);
       m.matrixWorldNeedsUpdate = true;
     }
-    manual = !!list?.length;
+    manual = targets.size > 0;
     model.updateMatrixWorld(true);
   }
   const bindings = new WeakMap();
@@ -264,7 +265,9 @@ export function makeView(canvas, onPick, onOrbit, onBox) {
         top: span / 2 / ratio,
         bottom: -span / 2 / ratio,
       });
-    const [x, y, z] = pose.target || shot.target || [0, 0, height];
+    const [x, y, z] = pose.target ||
+      cues.focus(shot.focus, project) ||
+      shot.target || [0, 0, height];
     pose.target = [x, y, z];
     const right = new T.Vector3(Math.cos(a), 0, -Math.sin(a));
     const look = new T.Vector3(x, z + pose.lift, -y).addScaledVector(
@@ -294,9 +297,9 @@ export function makeView(canvas, onPick, onOrbit, onBox) {
     strip.position.set(-5 + 10 * pose.time, 4.6, -2.4);
     strip.intensity = pose.sweep / 640;
     // Clear the previous rig before writing the new one, even on a cut.
-    if (shot.tracks?.length) {
+    if (shot.tracks?.length || shot.parts || shot.spin) {
       assemble(null, 0);
-      tracks(shot.tracks, t);
+      tracks(shot.tracks, t, cues.moves(shot, pose.time, project));
     } else {
       tracks(null, t);
       assemble(shot.assembly, motionTime);
@@ -315,16 +318,39 @@ export function makeView(canvas, onPick, onOrbit, onBox) {
     plane.visible = Math.min(...(shot.pitch || [32])) > 0 && pose.pitch > 0;
     if (shot.worktop) scene.background.setHex(0xc4a685);
     paint(project, shot);
-    draw();
+    const section = cues.clip(shot.section, pose.time, project);
+    renderer.localClippingEnabled = !!section;
+    if (section) {
+      // Different nodes can share a GLB material. Isolate only the cut surface.
+      for (const m of meshes)
+        if (section.names.has(m.userData.studioPart)) {
+          if (!m.cutMat || m.cutSource !== m.material) {
+            m.cutMat?.dispose();
+            m.cutMat = m.material.clone();
+            m.cutSource = m.material;
+            m.cutMat.side = 2;
+          }
+          m.cutMat.clippingPlanes = [section.plane];
+          m.material = m.cutMat;
+        }
+    }
+    try {
+      draw();
+    } finally {
+      if (section)
+        for (const m of meshes)
+          if (m.material === m.cutMat) m.material = m.cutSource;
+    }
   }
   let last = 0;
-  async function load(id) {
+  async function load(id, info) {
     const seq = ++last;
     const gltf = await new T.GLTFLoader().loadAsync("/api/mesh/" + id);
     if (seq !== last) return;
     if (model) {
       scene.remove(model);
       for (const m of meshes) {
+        m.cutMat?.dispose();
         m.geometry.dispose();
         m.material.dispose();
         m.base.dispose();
@@ -332,6 +358,7 @@ export function makeView(canvas, onPick, onOrbit, onBox) {
     }
     highlight(null);
     model = gltf.scene;
+    cues = sceneCues(info, model.matrix);
     scene.add(model);
     meshes.length = 0;
     manual = false;

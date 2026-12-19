@@ -166,6 +166,9 @@ def plan(config, info, brief, seconds):
             "hdri",
             "brand",
             "space",
+            "sceneState",
+            "rhino",
+            "schemaVersion",
             "materials",
         )
         if k in config
@@ -421,6 +424,7 @@ def run(api, argv):
                     project[k] = os.path.relpath(project[k], root)
                 except ValueError:
                     pass
+        project = api.projects.migrate(project)
         api.save(path, project)
         api.load(path)
     parts = {p["object"]: p for p in info["parts"]}

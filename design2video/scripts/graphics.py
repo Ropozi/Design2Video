@@ -10,6 +10,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+PROJECT_POINTS = Path(__file__).with_name("project_points.py")
+
 
 def require(ok, message):
     if not ok:
@@ -219,7 +221,7 @@ def prepare(job, root, frames, tool):
                 "--python-exit-code",
                 "1",
                 "-P",
-                str(Path(__file__).with_name("project_points.py")),
+                str(PROJECT_POINTS),
                 "--",
                 str(root),
             ],

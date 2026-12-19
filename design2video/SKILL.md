@@ -7,9 +7,11 @@ description: Direct industrial product films in Blender and FFmpeg from Rhino 3D
 
 Work in the user's project directory. Resolve `scripts/d2v.py` relative to this file. Run it with Python 3.10+ and Pillow 11+. Use `doctor` to locate Blender, FFmpeg and FFprobe. Set BLENDER, FFMPEG or FFPROBE to executable paths when needed.
 
-## Visual Studio editor
+## Project exchange and review
 
-For interactive editing, the companion Design2Video Studio Windows app or the repository's studio/server.py opens a local browser workbench. The skill-only ZIP contains the CLI, not the companion interface. Use the web editor for basic single-product projects, camera endpoints, shot timing, named-part materials, lighting, preview boards, cover images and MP4 exports. It uses a simplified WebGL scene for interaction and Blender for output. The Studio JSON stores a local model key. To continue editing in the CLI, resolve the original model in the Studio data folder or ask for it, work on a copy, and change model to the actual path. Do not load advanced CLI templates into the Studio importer.
+Studio, the CLI and this skill use schemaVersion 1. Keep the editable project JSON, including framing, auto_detail, overlays, space, jury, section, lineup, transitions, layer visibility and tracks. Open advanced templates directly from Studio's Director and Templates panel. Review a shot with the Studio proof button or run python <script> board project.json --shot ID --audit -o review. Inspect the rendered board and resolve remaining issues before delivery. WebGL is approximate.
+
+Migrate an older project to a new file with python <script> migrate old.json -o new.json. A Studio model ID needs --model with an explicit source. Prefer Studio's CLI export bundle when moving to a separate machine. It includes the original model and may contain confidential design data. Never publish it by default. Studio requires explicit model binding and accepts only built-in environments. Keep projects requiring external logos, drawings, fonts, HDRI files or linked glTF assets in the CLI. Never silently strip these dependencies. Runtime job.json and timeline.json are not exchange documents.
 
 ## Scene and part tracks
 

@@ -128,5 +128,14 @@ class StudioTests(unittest.TestCase):
         response = client.getresponse()
         self.assertEqual(response.status, 206)
         self.assertEqual(len(response.read()), 64)
-        client.request("POST", "/api/save", body=b"{}")
-        self.assertEqual(client.getresponse().status, 403)
+        with patch.object(server, "dispatch") as dispatch:
+            for headers in (
+                {},
+                {"X-Studio": "wrong"},
+                {"Origin": "null", "X-Studio": server.TOKEN},
+            ):
+                client.request("POST", "/api/save", body=b"{}", headers=headers)
+                with client.getresponse() as denied:
+                    self.assertEqual(denied.status, 403)
+                    self.assertTrue(denied.read())
+            dispatch.assert_not_called()

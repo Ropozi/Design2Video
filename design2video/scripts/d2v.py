@@ -17,13 +17,14 @@ if (Path(__file__).parent / "_deps").is_dir():
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 if __package__:
-    from . import assembly, editorial, graphics, keyframes, pitch, spatial
+    from . import assembly, editorial, graphics, keyframes, pitch, projects, spatial
 else:
     import assembly
     import editorial
     import graphics
     import keyframes
     import pitch
+    import projects
     import spatial
 
 HERE = Path(__file__).resolve().parent
@@ -151,7 +152,7 @@ def load(path, *, planning=False):
         }
     else:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
-    check(isinstance(data, dict), "Expected project object")
+    data = projects.versioned(data)
     keyframes.validate_state(data.get("sceneState", {}))
     if "rhino" in data:
         options = data["rhino"]
@@ -493,10 +494,11 @@ def font_family(job):
                 p
                 for p in (
                     "C:/Windows/Fonts/msyhbd.ttc",
+                    editorial.cjk_font(),
                     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                     "/System/Library/Fonts/Helvetica.ttc",
                 )
-                if Path(p).exists()
+                if p and Path(p).exists()
             ),
             None,
         )
@@ -505,6 +507,7 @@ def font_family(job):
 
 
 def typography(job, shot, index):
+    index = job.get("proof_index", index)
     if shot.get("chapter"):
         return editorial.chapter(job, shot)
     if job.get("brand"):
@@ -533,7 +536,12 @@ def typography(job, shot, index):
             check(size >= 8, f"Shorten text in {shot['id']}")
         draw.text((x, at), text, font=font, fill=color, anchor="lt")
 
-    line(f"{index:02d}   /   {len(job['shots']):02d}", y, 0.025, 0.2)
+    line(
+        f"{index:02d}   /   {job.get('proof_total', len(job['shots'])):02d}",
+        y,
+        0.025,
+        0.2,
+    )
     draw.rectangle(
         (x, y + 0.052 * unit, x + 0.052 * unit, y + 0.06 * unit), fill="#fa521d"
     )
@@ -710,6 +718,8 @@ def compose(job):
 
 
 def main():
+    if sys.argv[1:2] == ["migrate"]:
+        return projects.convert(sys.argv[2:], load)
     if sys.argv[1:2] == ["compete"]:
         return pitch.run(sys.modules[__name__], sys.argv[2:])
     if sys.argv[1:2] == ["direct"]:
@@ -739,6 +749,11 @@ def main():
     p.add_argument("--shot", help="Re-render one shot, reusing completed shots")
     p.add_argument("--frame", type=int, help="Poster frame, numbered from one")
     p.add_argument("--cpu", action="store_true")
+    p.add_argument(
+        "--audit",
+        action="store_true",
+        help="Check planned framing during board rendering",
+    )
     p.add_argument("--resume", action="store_true", help="Reuse completed render shots")
     args = p.parse_args()
     if args.mode == "doctor":
@@ -752,8 +767,8 @@ def main():
             print("rhino3dm missing (needed for .3dm)")
         return
     check(
-        not args.shot or args.mode in ("render", "poster"),
-        "--shot requires render or poster",
+        not args.shot or args.mode in ("render", "poster", "board"),
+        "--shot requires render, board or poster",
     )
     check(args.frame is None or args.mode == "poster", "--frame requires poster")
     job = load(args.project)
@@ -772,6 +787,16 @@ def main():
         job["size"] = [2 * round(x * scale / 2) for x in job["size"]]
         job["samples"] = max(96, job["samples"])
     if args.mode == "board":
+        if args.shot:
+            selected = next(
+                (i for i, s in enumerate(job["shots"]) if s["id"] == args.shot), None
+            )
+            check(selected is not None, "Unknown board shot")
+            job["proof_index"] = selected + 1
+            job["proof_total"] = len(job["shots"])
+            job["shots"] = [job["shots"][selected]]
+            job["shots"][0].pop("transition", None)
+        job["audit"] = args.audit
         ratio = min(1, 640 / max(job["size"]))
         job["size"] = [2 * round(x * ratio / 2) for x in job["size"]]
         job["samples"] = min(4, job["samples"])

@@ -1,4 +1,7 @@
+import { queueView as reviewView, kinds } from "./review.js";
 import { assemblySlots } from "./motion.js";
+import { directorPanel, featureNames } from "./director-panel.js";
+import { transfer } from "./transfer.js";
 import { workspace } from "./workspace.js";
 import { assemblyDialog } from "./assembly.js";
 import { icons } from "./icons.js";
@@ -151,9 +154,11 @@ let project = copy(original),
   renderUrl = "";
 const shot = () => project.shots[index];
 const duration = (s) => Math.round(s.seconds * project.fps) / project.fps;
-const total = () => project.shots.reduce((n, s) => n + duration(s), 0);
+const span = (s, n) =>
+  duration(s) - (project.shots[n + 1]?.transition?.frames || 0) / project.fps;
+const total = () => project.shots.reduce((t, s, n) => t + span(s, n), 0);
 const start = (n = index) =>
-  project.shots.slice(0, n).reduce((v, s) => v + duration(s), 0);
+  project.shots.slice(0, n).reduce((v, s, i) => v + span(s, i), 0);
 const local = () =>
   limit(
     (time - start()) /
@@ -200,12 +205,14 @@ function persist(immediate = false) {
           setSaved("已保存");
           localStorage.setItem("d2v", id);
         }
+        return true;
       })
       .catch((err) => {
         if (r === revision) {
           setSaved("未保存");
           toast(err.message);
         }
+        return false;
       });
     return saving;
   };
@@ -254,6 +261,7 @@ function boot(p, key, initial = false) {
   editor.reset();
   pause();
   project = copy(p);
+  project.schemaVersion = 1;
   id = key || uid();
   index = 0;
   time = sample() ? 1.5 : 0;
@@ -401,7 +409,7 @@ async function loadMesh() {
         },
         (names, e) => editor.box(names, e),
       );
-    await view.load(key);
+    await view.load(key, data);
     if (project.model !== key) return;
     loaded = key;
     editor.inventory(data);
@@ -477,7 +485,10 @@ $("apply").onclick = () => {
   change(() => {
     for (const k of ["yaw", "pitch", "width"])
       shot()[k][end] = Number(pose[k].toFixed(2));
-    if (pose.target) shot().target = pose.target.slice();
+    if (pose.target) {
+      delete shot().focus;
+      shot().target = pose.target.slice();
+    }
     time = start() + (end ? duration(shot()) - 1 / project.fps : 0);
     view.reset();
   });
@@ -517,7 +528,7 @@ function sync() {
 function seek(t) {
   time = limit(t, 0, total() - 1 / project.fps);
   let ix = project.shots.findIndex(
-    (s, n) => time < start(n) + duration(s) - 0.0001,
+    (s, n) => time < start(n) + span(s, n) - 0.0001,
   );
   if (ix === -1) ix = project.shots.length - 1;
   if (index !== ix) {
@@ -659,7 +670,7 @@ function library() {
     <div class="labelrow">当前模型零件 <em>${parts.length}</em></div><input id="search" placeholder="搜索零件名称">
     <div id="parts"></div>`;
     if ($("rhinoDiagnostics"))
-      $("rhinoDiagnostics").onclick = () => diagnosis(rhinoReport);
+      $("rhinoDiagnostics").onclick = () => files.diagnosis(rhinoReport);
     $("search").oninput = () => listParts($("search").value);
     listParts("");
   }
@@ -705,7 +716,7 @@ function timeline() {
       );
       if (s.assembly) {
         const plan = s.assembly;
-        return `<div class="clip ${index === n ? "selected" : ""}" draggable="true" data-shot="${n}" style="flex:${duration(s)}">
+        return `<div class="clip ${index === n ? "selected" : ""}" draggable="true" data-shot="${n}" style="flex:${span(s, n)}">
           <b>${pad(n + 1)}　${html(s.name)}<span>${duration(s).toFixed(1)}s</span></b>
           <div class="beats">${assemblySlots(plan)
             .map((ids, k) => {
@@ -730,7 +741,7 @@ function timeline() {
             })
             .join("")}</div></div>`;
       }
-      return `<div class="clip ${index === n ? "selected" : ""}" draggable="true" data-shot="${n}" style="flex:${duration(s)}" title="${html(s.name)}"><b>${pad(n + 1)}　${html(s.name)}<span>${duration(s).toFixed(1)}s</span></b><div class="filmstrip">${Array.from({ length: count }, (_, j) => thumb(s, (j + 0.5) / count)).join("")}</div></div>`;
+      return `<div class="clip ${index === n ? "selected" : ""}" draggable="true" data-shot="${n}" style="flex:${span(s, n)}" title="${html(s.name)}"><b>${pad(n + 1)}　${html(s.name)}<span>${duration(s).toFixed(1)}s</span></b><div class="filmstrip">${Array.from({ length: count }, (_, j) => thumb(s, (j + 0.5) / count)).join("")}</div></div>`;
     })
     .join("");
   paintRange($("zoom"));
@@ -811,6 +822,10 @@ for (const root of [$("clips"), $("libBody")]) {
       change(() => {
         const [m] = project.shots.splice(dragId, 1);
         project.shots.splice(n, 0, m);
+        if (project.shots[0].transition) {
+          delete project.shots[0].transition;
+          toast("首镜不使用入场转场，撤销可恢复");
+        }
         index = n;
         time = start();
       });
@@ -862,6 +877,7 @@ $("remove").onclick = () => {
   if (project.shots.length > 1)
     change(() => {
       project.shots.splice(index, 1);
+      delete project.shots[0].transition;
       index = Math.min(index, project.shots.length - 1);
       time = start();
     });
@@ -892,6 +908,7 @@ function inspector() {
     ["title", "PenLine", "文字"],
   ];
   let content = `<div class="block"><label class="row"><span>镜头名称</span><input maxlength="50" id="shotName" value="${html(s.name)}"></label><div class="row"><span>时长</span>${numeric("seconds", s.seconds, s.assembly ? ((s.assembly.batches?.length ?? s.assembly.order.length) * 5 + 2) / project.fps : 0.25, s.assembly ? 1500 : 60, 0.25, "s")}</div></div>
+ <div id="directorTools"><div class="inline"><button id="shotSettings" class="border">${icon("SlidersHorizontal")}导演参数</button><button id="proof" class="border">${icon("ScanEye")}试渲本镜</button></div><small>${html(featureNames(project, s).join(" · ") || "检查当前镜头的首、中、尾帧")}</small></div>
  <div id="insTabs" class="tabs">${buttons.map(([k, ic, t]) => btn(ic, t, k, active(tab, k))).join("")}</div>`;
   if (tab === "camera") {
     content += `<div class="block"><div class="seg" id="ends">${btn("", "起始帧", "from", active(end, 0))}${btn("", "结束帧", "to", active(end, 1))}</div>
@@ -925,6 +942,9 @@ function inspector() {
       )
       .join("")}</div></div>
     ${spec ? `<div class="block"><label class="row">颜色<input id="color" type="color" value="${html(spec.color)}"></label>${param("roughness", "粗糙度", spec.roughness ?? 0.42, 0, 1, 0.01)}${btn("RotateCcw", "恢复原始材质", "clearMaterial", "border")}</div>` : ""}`;
+  } else if (s.jury || s.chapter) {
+    const story = s.jury || s.chapter;
+    content += `<div class="block"><h3>${html(story.title)}</h3><p class="note">${html(story.note || "")}</p><button class="border" data-action="story">编辑标题与说明</button></div>`;
   } else {
     content += `<div class="block"><h3>镜头文字</h3><label class="row">主标题<input id="label" maxlength="25" value="${html(s.label)}" placeholder="产品名称"></label><label class="row">副标题<input id="caption" maxlength="44" value="${html(s.caption)}" placeholder="简短描述"></label>
    <label class="row">文字颜色<select id="ink">${opts({ dark: "深色", light: "浅色" }, s.ink || "dark")}</select></label>
@@ -944,6 +964,8 @@ ins.onclick = (e) => {
   const b = e.target.closest("button");
   if (!b || b.disabled) return;
   const act = b.dataset.action;
+  if (b.id === "shotSettings" || act === "story") return panel.settings();
+  if (b.id === "proof") return proof().catch((e) => toast(e.message));
   if (b.closest("#insTabs")) {
     tab = act;
     inspector();
@@ -988,6 +1010,7 @@ ins.onclick = (e) => {
 };
 function setValue(k, x) {
   const s = shot();
+  if (k.startsWith("target")) delete s.focus;
   if (k === "roughness") project.materials[part].roughness = x;
   else if (k.startsWith("target")) {
     s.target ??= [0, 0, defaultZ()];
@@ -1129,21 +1152,6 @@ modal.onclick = (e) => {
 modal.onclose = () => (dialog = "");
 const endBtns = (label, action) =>
   `<div class="dialogActions">${btn("", "取消", "close", "border")}${btn("", label, action, "primary")}</div>`;
-async function projectMenu() {
-  await persist(true);
-  const info = await api("status");
-  openDialog(
-    "project",
-    "项目管理",
-    `<label class="row">项目名称<input maxlength="70" id="rename" value="${html(project.name)}"></label>
- <div class="inline wrap">${btn("Plus", "新建项目", "new", "border") + btn("Copy", "另存副本", "cloneProject", "border") + btn("Save", "保存", "rename", "border")}</div>
- <div class="inline wrap" style="margin:14px 0 20px">${btn("FileDown", "下载工程 JSON", "down", "border") + btn("FileUp", "打开工程或模型", "up", "border")}</div>
- <h3 style="margin-bottom:10px">本机项目</h3>
- ${info.projects.map((item) => `<div class="dlgitem"><div class="row"><b class="ellipsis">${html(item.name)}</b>${item.id === id ? "<em>当前</em>" : btn("FolderOpen", "打开", "open:" + item.id)}</div><small>${new Date(item.time * 1000).toLocaleString()}</small></div>`).join("")}
- <p class="note" style="overflow-wrap:anywhere">本机目录 · ${html(info.location)}<br>导入模型保存在本机，工程 JSON 通过编号引用它。换电脑后需先导入同一模型。</p><div class="dialogActions"><button class="border" data-action="quit">退出本地工作台</button></div>`,
-  );
-}
-$("project").onclick = projectMenu;
 $("assembly").onclick = () => {
   if (project.sceneState?.locked?.length)
     return toast("开始自动装配前请先解锁零件");
@@ -1182,15 +1190,7 @@ $("assembly").onclick = () => {
     },
   });
 };
-$("direct").onclick = () =>
-  openDialog(
-    "direct",
-    "自动分镜",
-    `<label class="row">产品标题<input maxlength="32" id="planTitle" value="${html(project.name.slice(0, 32))}"></label>
-<label class="row">目标时长<select id="planDuration"><option value="15">15 秒</option><option value="30" selected>30 秒</option><option value="60">60 秒</option><option value="90">90 秒</option><option value="180">180 秒</option></select></label>
-<label class="row">优先特写<select id="planPart"><option value="">自动选择</option>${parts.map((n) => `<option value="${html(n)}">${html(n)}</option>`).join("")}</select></label>
-<p class="note">按当前模型的零件和尺寸编排全景、特写和收尾，替换时间轴。可以撤销。请检查构图后再渲染。</p>${endBtns("生成镜头", "direct")}`,
-  );
+$("direct").onclick = () => panel.open();
 function makeProject(key, name) {
   const s = fresh(1);
   s.name = "产品全景";
@@ -1206,7 +1206,7 @@ function makeProject(key, name) {
   };
 }
 async function newProject(key, name) {
-  await persist(true);
+  if (!(await persist(true))) return;
   const p =
     key === "orris"
       ? copy(original)
@@ -1214,172 +1214,6 @@ async function newProject(key, name) {
   if (modal.open) modal.close();
   boot(p, null);
 }
-const meshLabels = {
-  fast: "轻量",
-  standard: "标准",
-  fine: "精细",
-  embedded: "只读已有网格",
-};
-function diagnosis(report, file = null, quality = "standard") {
-  const failed = report.errors.length;
-  const retry = file && report.usable > 0;
-  const hint =
-    report.repair ||
-    (failed
-      ? "请在 Rhino 中检查下列对象。可切换到着色模式，执行 _RefreshShade 后另存副本，关闭最小化保存。"
-      : "");
-  openDialog(
-    "diagnostics",
-    file ? "3DM 未完整导入" : "3DM 导入报告",
-    `<p class="note">可用 ${report.usable} 件 · 补网格 ${report.generated} 件 · 块实例 ${report.instances} 个</p>
-    <p class="note">补网格模式 · ${html(meshLabels[report.quality])}　跳过隐藏、定义或参考对象 ${report.skipped} 件</p>
-    ${
-      failed
-        ? `<p style="color:#ffbd83">缺失 ${failed} 件 · ${html(hint)}</p>
-    <div style="max-height:190px;overflow:auto">${report.errors
-      .slice(0, 80)
-      .map(
-        ([name, reason]) =>
-          `<div class="row"><span class="ellipsis">${html(name)}</span><small>${html(reason === "Missing render mesh" ? "缺少渲染网格" : reason)}</small></div>`,
-      )
-      .join("")}</div>
-    ${failed > 80 ? '<p class="note">仅列出前 80 件，下载报告查看全部。</p>' : ""}`
-        : ""
-    }
-    <div class="dialogActions"><button class="border" id="saveReport">下载诊断 JSON</button>
-    ${file ? '<button id="retryImport">重新选择</button>' : ""}
-    ${retry ? `<button class="primary" id="partialImport">仅导入可用的 ${report.usable} 件</button>` : ""}</div>`,
-  );
-  $("saveReport").onclick = () => {
-    const a = document.createElement("a");
-    a.download = "Rhino-import.json";
-    a.href = URL.createObjectURL(
-      new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
-    );
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
-  if (file) $("retryImport").onclick = importModel;
-  if (retry) $("partialImport").onclick = () => upload(file, quality, true);
-}
-function importModel() {
-  openDialog(
-    "import",
-    "导入三维模型",
-    `<p class="note">支持自包含 GLB、无外部材质库的 OBJ、Rhino 3DM。3DM 上限 2 GiB，GLB / OBJ 上限 150 MiB。仅导入可信模型。</p>
-      <label class="row">3DM 缺失网格<select id="meshQuality">${opts(meshLabels, "standard")}</select></label>
-      <p class="note">优先读取已有网格。可通过本机已授权的 Rhino 8 自动补齐缺失网格，源文件保持不变。</p>
-      <button class="border" id="drop" style="width:100%;height:120px;margin:16px 0;border-style:dashed" data-action="choose">${icon("Upload")}选择或拖入模型</button><p class="note">导入会新建项目，当前工程自动保留。模型仅发送到本机服务。</p>`,
-  );
-  $("drop").ondragover = (e) => e.preventDefault();
-  $("drop").ondrop = (e) => {
-    e.preventDefault();
-    upload(e.dataTransfer.files[0]);
-  };
-}
-$("import").onclick = importModel;
-function transmit(file, ext, quality, partial) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/import/" + ext);
-    xhr.setRequestHeader("X-Studio", token);
-    if (ext === "3dm") {
-      xhr.setRequestHeader("X-Mesh-Quality", quality);
-      if (partial) xhr.setRequestHeader("X-Partial", "yes");
-    }
-    xhr.responseType = "json";
-    xhr.upload.onprogress = (e) => {
-      const meter = $("uploadMeter"),
-        msg = $("uploadStatus");
-      if (!meter || !msg) return;
-      const percent = Math.min(100, Math.floor((e.loaded * 100) / file.size));
-      meter.value = percent;
-      msg.textContent = "正在写入本机缓存 · " + percent + "%";
-    };
-    xhr.upload.onload = () => {
-      const meter = $("uploadMeter"),
-        msg = $("uploadStatus");
-      if (meter && msg) {
-        meter.removeAttribute("value");
-        msg.textContent =
-          ext === "3dm" && quality !== "embedded"
-            ? "正在检查零件、补齐缺失网格并生成预览，首次处理可能需要几分钟…"
-            : "正在解析零件并生成预览，大模型需要一些时间…";
-      }
-    };
-    xhr.onload = () =>
-      xhr.status === 200 && xhr.response?.key
-        ? resolve(xhr.response)
-        : reject(
-            Object.assign(
-              Error(xhr.response?.error || "无法读取模型，请检查本机服务。"),
-              { report: xhr.response?.report },
-            ),
-          );
-    xhr.onerror = () => reject(Error("模型传输中断，请检查本机服务并重试。"));
-    xhr.send(file);
-  });
-}
-async function upload(
-  file,
-  quality = $("meshQuality")?.value || "standard",
-  partial = false,
-) {
-  if (!file) return;
-  const ext = file.name.split(".").pop().toLowerCase();
-  if (!["glb", "obj", "3dm"].includes(ext))
-    return toast("请选择 .3dm、.glb 或 .obj 文件");
-  const limit = ext === "3dm" ? 2048 : 150;
-  if (!file.size || file.size > limit * 1024 ** 2)
-    return toast("文件为空或超出 " + limit + " MiB 上限");
-  openDialog(
-    "loading",
-    "正在导入",
-    `<p class="note">${html(file.name)} · ${(file.size / 1024 ** 2).toFixed(1)} MiB</p><progress id="uploadMeter" max="100" value="0"></progress><p class="note" id="uploadStatus">正在写入本机缓存…</p>`,
-  );
-  try {
-    const data = await transmit(file, ext, quality, partial);
-    if (dialog !== "loading" || !modal.open) return;
-    await newProject(data.key, file.name.replace(/\.[^.]+$/, "").slice(0, 70));
-    if (data.report) {
-      if (data.report.errors.length) diagnosis(data.report);
-      else
-        toast(
-          (data.cached ? "已复用缓存" : "导入完成") +
-            " · " +
-            data.report.usable +
-            " 件 · 补网格 " +
-            data.report.generated +
-            " 件",
-        );
-    }
-  } catch (err) {
-    if (dialog !== "loading" || !modal.open) return;
-    if (err.report) return diagnosis(err.report, file, quality);
-    importModel();
-    toast(err.message);
-  }
-}
-$("file").onchange = async (e) => {
-  const f = e.target.files[0];
-  e.target.value = "";
-  await upload(f);
-};
-$("projectFile").onchange = async (e) => {
-  const f = e.target.files[0];
-  e.target.value = "";
-  if (!f) return;
-  try {
-    if (/\.(3dm|obj|glb)$/i.test(f.name)) return upload(f);
-    const p = JSON.parse(await f.text());
-    await api("check", p);
-    await persist(true);
-    modal.close();
-    boot(p, null);
-  } catch (err) {
-    toast("无法打开 Studio 项目。" + err.message);
-  }
-};
 function exportDialog(kind = "film") {
   const title = { film: "导出视频", board: "渲染分镜预览", poster: "4K 封面" }[
     kind
@@ -1391,8 +1225,8 @@ function exportDialog(kind = "film") {
     `<div class="row"><b class="ellipsis">${html(project.name)}</b><em>${kind === "poster" ? "镜头 " + pad(index + 1) : project.shots.length + " 个镜头"}</em></div>
  ${
    kind === "film"
-     ? `<label class="row">分辨率<select id="res">${opts({ "960x540": "540p · 960 × 540", "1280x720": "720p · 1280 × 720", "1920x1080": "1080p · 1920 × 1080", "3840x2160": "4K · 3840 × 2160" }, size)}</select></label>
- <label class="row">帧率<select id="rate">${opts({ 12: "12 fps", 24: "24 fps", 25: "25 fps", 30: "30 fps", 60: "60 fps" }, project.fps)}</select></label>
+     ? `<label class="row">分辨率<select id="res">${opts({ [size]: size.replace("x", " × "), "960x540": "540p · 960 × 540", "1280x720": "720p · 1280 × 720", "1920x1080": "1080p · 1920 × 1080", "3840x2160": "4K · 3840 × 2160" }, size)}</select></label>
+ <label class="row">帧率<select id="rate">${opts({ [project.fps]: project.fps + " fps", 12: "12 fps", 24: "24 fps", 25: "25 fps", 30: "30 fps", 60: "60 fps" }, project.fps)}</select></label>
  <label class="row">采样数<input id="samples" type="number" min="1" max="256" value="${project.samples}"></label>`
      : ""
  }
@@ -1403,29 +1237,7 @@ function exportDialog(kind = "film") {
 }
 $("export").onclick = () => exportDialog();
 $("snapshot").onclick = () => exportDialog("poster");
-const states = {
-  queued: "排队中",
-  rendering: "渲染中",
-  done: "已完成",
-  error: "失败",
-  cancelled: "已取消",
-};
-const kinds = { film: "视频", poster: "封面", board: "分镜" };
-function queueView() {
-  return renderJobs.length
-    ? renderJobs
-        .map((j) => {
-          const link = "/api/output/" + j.id;
-          return `<div class="dlgitem"><div class="row"><b class="ellipsis">${html(j.name)}</b><em>${states[j.state]}</em></div>
-    <small>${kinds[j.mode]} · ${new Date(j.time * 1000).toLocaleString()} ${j.state === "rendering" ? " · " + Math.min(j.count, j.total) + " / " + j.total + " 帧" : ""}</small>
-    ${j.state === "rendering" ? `<progress max="${j.total}" value="${j.count}"></progress>` : ""}
-    ${j.state === "queued" ? btn("X", "移出队列", "cancel:" + j.id) : ""}
-    ${j.state === "done" ? `<div class="inline">${btn("Eye", "查看", "watch:" + j.id)}<a download href="${link}/result?download">${icon("Download")}保存文件</a><small>${(j.size / 1048576).toFixed(2)} MB</small></div>` : ""}
-    ${j.state === "error" ? `<p class="note">${html(j.message)}</p><a href="${link}/log" target="_blank">查看日志</a>` : ""}</div>`;
-        })
-        .join("")
-    : '<p class="empty">队列为空。导出视频或渲染分镜后，任务会显示在这里。</p>';
-}
+const queueView = () => reviewView(renderJobs, { html, btn, icon });
 function statusJobs(items) {
   const changed = json(renderJobs) !== json(items);
   renderJobs = items;
@@ -1455,7 +1267,7 @@ $("dialogBody").onclick = async (e) => {
   if (k === "close") modal.close();
   if (k === "quit") {
     if (!confirm("退出 Studio 并停止本机服务？项目会自动保存。")) return;
-    await persist(true);
+    if (!(await persist(true))) return;
     await api("quit", {});
     clearInterval(poll);
     openDialog(
@@ -1464,39 +1276,28 @@ $("dialogBody").onclick = async (e) => {
       "<p>可以关闭此窗口。下次双击启动程序，即可继续编辑。</p>",
     );
   }
-  if (k === "direct") {
-    button.disabled = true;
+  if (k === "repair") {
     try {
-      const shots = await api("direct", {
-        project,
-        seconds: +$("planDuration").value,
-        title: $("planTitle").value,
-        part: $("planPart").value,
-      });
-      modal.close();
-      change(() => {
-        project.shots = shots;
-        index = 0;
-        time = 0;
-        lib = "shots";
-        tab = "camera";
-        end = 0;
-        thumbs = {};
-        part = null;
-        view?.highlight(null);
-        view?.reset();
-        for (const s of shots) backup[s.id] = copy(s);
-      });
-      toast("已生成 " + shots.length + " 个镜头，可撤销或继续编辑");
-    } finally {
-      button.disabled = false;
+      const data = await api("repair", { id: arg, project });
+      replace(data.project, index);
+      toast("已修正 " + data.changed.length + " 镜，可撤销。请重新试渲检查。");
+    } catch (e) {
+      toast(e.message);
     }
+    return;
   }
   if (k === "submit") {
     const p = copy(project);
     if (arg === "film") {
       p.size = $("res").value.split("x").map(Number);
       p.fps = Number($("rate").value);
+      if (p.fps !== project.fps)
+        for (const s of p.shots)
+          if (s.transition)
+            s.transition.frames = Math.max(
+              1,
+              Math.round((s.transition.frames * p.fps) / project.fps),
+            );
       p.samples = Number($("samples").value);
       if (!Number.isInteger(p.samples) || p.samples < 1 || p.samples > 256)
         return toast("采样数应为 1 至 256 的整数");
@@ -1515,6 +1316,8 @@ $("dialogBody").onclick = async (e) => {
       }
       statusJobs(await api("jobs"));
       $("queue").click();
+    } catch (e) {
+      toast(e.message);
     } finally {
       button.disabled = false;
     }
@@ -1534,43 +1337,10 @@ $("dialogBody").onclick = async (e) => {
     statusJobs(await api("jobs"));
   }
   if (k === "queue") $("queue").click();
-  if (k === "new")
-    openDialog(
-      "new",
-      "新建项目",
-      `<p class="note">选择内置产品或从本机导入模型。</p><div class="inline wrap" style="margin-top:18px">${btn("Box", "Orris 音箱", "model:orris", "border") + btn("Box", "Dial 旋钮", "model:demo", "border") + btn("Upload", "导入模型", "import", "border")}</div>`,
-    );
-  if (k === "model") newProject(arg);
-  if (k === "import") importModel();
-  if (k === "choose") $("file").click();
-  if (k === "rename") {
-    if (!$("rename").value.trim()) return;
-    change(() => (project.name = $("rename").value.trim()), false);
-    modal.close();
-  }
-  if (k === "cloneProject") {
-    let p = copy(project);
-    p.name = ($("rename").value.trim() || p.name).slice(0, 69) + " 副本";
-    modal.close();
-    boot(p, null);
-  }
-  if (k === "open") {
-    const p = await api("project/" + arg);
-    await api("check", p);
-    modal.close();
-    boot(p, arg);
-  }
-  if (k === "up") $("projectFile").click();
-  if (k === "down") {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(
-      new Blob([JSON.stringify(project, null, 2)], {
-        type: "application/json",
-      }),
-    );
-    link.download = project.name + ".studio.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  try {
+    await files.action(k, arg);
+  } catch (e) {
+    toast(e.message);
   }
 };
 $("help").onclick = () =>
@@ -1670,6 +1440,67 @@ const editor = workspace({
       view.reset();
     }),
 });
+async function newDraft(p) {
+  if (!(await persist(true))) return;
+  if (modal.open) modal.close();
+  boot(p, null);
+}
+function replace(p, n) {
+  if (modal.open) modal.close();
+  change(() => {
+    project = p;
+    index = n;
+    time = start();
+    part = null;
+    end = 0;
+    thumbs = {};
+    thumbSignatures = {};
+    backup = Object.fromEntries(p.shots.map((s) => [s.id, copy(s)]));
+    view?.highlight(null);
+    view?.reset();
+  });
+  persist(true);
+}
+async function proof() {
+  pause();
+  await api("queue", { project, mode: "proof", shot: shot().id });
+  statusJobs(await api("jobs"));
+  $("queue").click();
+}
+const files = transfer({
+  $,
+  api,
+  btn,
+  token,
+  opts,
+  dialog: () => dialog,
+  toast,
+  copy,
+  html,
+  icon,
+  openDialog,
+  modal,
+  boot,
+  persist,
+  change,
+  state: () => ({ project, id }),
+  newProject,
+  newDraft,
+});
+const panel = directorPanel({
+  $,
+  api,
+  openDialog,
+  modal,
+  html,
+  opts,
+  icon,
+  toast,
+  ctx: () => ({ project, s: shot(), i: index, parts }),
+  replace,
+  newDraft,
+  proof,
+});
 const status = await api("status");
 
 const missing = Object.entries(status.tools)
@@ -1684,10 +1515,15 @@ const previous = localStorage.getItem("d2v");
 const last = status.projects.some((p) => p.id === previous)
   ? previous
   : status.projects[0]?.id;
-let saved =
-  last && status.projects.some((p) => p.id === last)
-    ? await api("project/" + last)
-    : null;
+let saved = null;
+if (last) {
+  try {
+    const raw = await api("project/" + last);
+    saved = (await api("check", raw)).project;
+  } catch (e) {
+    toast("上次工程未能载入，原文件保留。" + e.message);
+  }
+}
 boot(saved || original, saved ? last : null, true);
 // Never open a draft for the sample model while the saved project loads.
 $("assembly").disabled = false;

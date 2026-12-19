@@ -461,7 +461,7 @@ for shot in job["shots"]:
         checks = []
         for frame in sorted({1, (scene.frame_end + 1) // 2, scene.frame_end}):
             scene.frame_set(frame)
-            if job.get("audit"):
+            if job.get("audit") and shot.get("framing"):
                 checks.append(framing.measure(scene, objects, shot))
             scene.render.filepath = str(folder / f"f_{frame:04}.png")
             bpy.ops.render.render(write_still=True)

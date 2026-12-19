@@ -1,4 +1,7 @@
-body:not(.editing) .cad,
+body:not(.editing) .cad {
+  display: none !important;
+}
+
 .editing #library,
 .editing #inspector,
 .editing .timeline,
