@@ -4,13 +4,13 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[Windows x64 便携版](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.11.0/Design2Video-Studio-0.11.0-Windows-x64.zip) · [v0.11.0 发布页](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/tag/v0.11.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/Ropozi/Design2Video/releases/download/v0.11.0/Design2Video-Studio-0.11.0-Windows-x64.zip) · [v0.11.0 发布页](https://github.com/Ropozi/Design2Video/releases/tag/v0.11.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
 ![Design2Video Studio 三维场景编辑，左侧零件树，中间为 Dial 展开状态，右侧变换和动画曲线，下方是五条独立轨道](docs/workspace.png)
 
 ## v0.11.0 · 工程统一与可靠性升级
 
-[观看 12 秒 Dial 样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.11.0/Dial-Competition.mp4) · [样片工程](examples/Dial-Competition.json) · [工程迁移与复核操作](studio/PROJECTS.md) · [空间示例](design2video/assets/listening.json)
+[观看 12 秒 Dial 样片](https://github.com/Ropozi/Design2Video/releases/download/v0.11.0/Dial-Competition.mp4) · [样片工程](examples/Dial-Competition.json) · [工程迁移与复核操作](studio/PROJECTS.md) · [空间示例](design2video/assets/listening.json)
 
 Studio 可以打开 8 个示例工程，保留导演标注和构图目标。用「试渲本镜」检查首、中、尾帧，依据队列提示修正构图并复核。通过项目菜单导出可供 CLI 使用的工程包。
 
@@ -22,13 +22,13 @@ Studio 可以打开 8 个示例工程，保留导演标注和构图目标。用�
 
 ## v0.10.0 · 三维场景与动画工作区
 
-[观看 13 秒 Dial 样片 · 1080p](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.10.0/Dial-Workspace.mp4) · [编辑手册](studio/WORKSPACE.md) · [可编辑的 13 秒 Dial 工程](design2video/assets/workspace.json)
+[观看 13 秒 Dial 样片 · 1080p](https://github.com/Ropozi/Design2Video/releases/download/v0.10.0/Dial-Workspace.mp4) · [编辑手册](studio/WORKSPACE.md) · [可编辑的 13 秒 Dial 工程](design2video/assets/workspace.json)
 
 打开 Studio，在项目菜单中打开便携包里的 `_internal/design2video/assets/workspace.json`。等模型载入后按 E 进入场景编辑。右键旋转，中键平移，滚轮缩放。支持层级树和图层、可见性和锁定、导航立方体、框选、XYZ 手柄、表面拾取轴心。时间轴按镜头管理多条零件轨道，支持拖动关键帧、调整区间曲线、自动爆炸和逐件装配。F 全屏，Tab 收起侧栏。
 
 ## v0.9.3 · 丝滑装配
 
-[观看 9 秒 Dial 样片 · 1080p 60 fps](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.9.3/Dial-Smooth-60fps.mp4) · [新旧实渲对比 · 24 fps](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.9.3/Dial-Compare-24fps.mp4) · [装配操作与验证](studio/ASSEMBLY.md) · [可编辑工程](design2video/assets/assembly.json)
+[观看 9 秒 Dial 样片 · 1080p 60 fps](https://github.com/Ropozi/Design2Video/releases/download/v0.9.3/Dial-Smooth-60fps.mp4) · [新旧实渲对比 · 24 fps](https://github.com/Ropozi/Design2Video/releases/download/v0.9.3/Dial-Compare-24fps.mp4) · [装配操作与验证](studio/ASSEMBLY.md) · [可编辑工程](design2video/assets/assembly.json)
 
 ![Dial 桌面散放、依次落位与整机展示的实渲抽帧](docs/assembly.jpg)
 
@@ -63,7 +63,7 @@ python studio/server.py
 安装 Python 3.10+、Blender、FFmpeg（包含 libx264 与 FFprobe）。本地验证环境为 Windows、Python 3.11、Blender 5.1.2、FFmpeg 8.1。以下命令在 PowerShell 中运行。
 
 ```powershell
-git clone https://github.com/SSDADADADAD-A11Y/Design2Video.git
+git clone https://github.com/Ropozi/Design2Video.git
 cd Design2Video
 python -m pip install -r requirements.txt
 python design2video/scripts/d2v.py doctor
@@ -87,7 +87,7 @@ Codex 负责理解需求、选取镜头和看图修正。命令行负责执行�
 
 ## 工业设计竞赛视觉导演
 
-[观看竞赛短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.8.0/Dial-Competition.mp4) · [设计简报](design2video/assets/competition-brief.json) · [逐镜工程](design2video/assets/competition.json) · [剖切示例](docs/competition.jpg)
+[观看竞赛短片](https://github.com/Ropozi/Design2Video/releases/download/v0.8.0/Dial-Competition.mp4) · [设计简报](design2video/assets/competition-brief.json) · [逐镜工程](design2video/assets/competition.json) · [剖切示例](docs/competition.jpg)
 
 Dial 竞赛样片为 24 秒、8 个镜头的原创概念演示，包含为剖切添加的示意凹腔和连接轴。
 
@@ -138,7 +138,7 @@ python design2video/scripts/d2v.py compete --resume --film -o build/my-entry
 
 ## 真实使用场景与空间叙事
 
-[Orris 聆听室](docs/listening.jpg) · [12 秒空间短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.7.0/Listening-Room.mp4)
+[Orris 聆听室](docs/listening.jpg) · [12 秒空间短片](https://github.com/Ropozi/Design2Video/releases/download/v0.7.0/Listening-Room.mp4)
 
 ```sh
 python design2video/scripts/d2v.py board design2video/assets/listening.json -o build/listening
@@ -181,7 +181,7 @@ python design2video/scripts/d2v.py poster design2video/assets/listening.json -o 
 
 ## 产品摄影与视觉复核
 
-[Orris 棚拍封面](docs/orris.jpg) · [14 秒产品短片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.6.0/Orris.mp4) · [摄影参数](design2video/assets/orris.json)
+[Orris 棚拍封面](docs/orris.jpg) · [14 秒产品短片](https://github.com/Ropozi/Design2Video/releases/download/v0.6.0/Orris.mp4) · [摄影参数](design2video/assets/orris.json)
 
 ```sh
 python design2video/scripts/d2v.py board design2video/assets/orris.json -o build/orris
@@ -221,7 +221,7 @@ rotation 使用角度。示例使用本机 Blender 的 Studio 环境，作者为
 
 ## 自动导演
 
-[30 秒分镜示例](docs/director.jpg) · [导演简报](design2video/assets/brief.json) · [观看成片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.5.0/directed.mp4)
+[30 秒分镜示例](docs/director.jpg) · [导演简报](design2video/assets/brief.json) · [观看成片](https://github.com/Ropozi/Design2Video/releases/download/v0.5.0/directed.mp4)
 
 ```sh
 python design2video/scripts/d2v.py direct --brief design2video/assets/brief.json --seconds 30 -o build/film
@@ -276,7 +276,7 @@ Codex 可以先阅读你提供的展板与设计说明，提炼成简报。命�
 
 ## 动态技术标注与原理动画
 
-[标注动画](docs/annotated.gif) · [分镜配置](design2video/assets/annotated.json) · [11 秒样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.4.0/annotated.mp4)
+[标注动画](docs/annotated.gif) · [分镜配置](design2video/assets/annotated.json) · [11 秒样片](https://github.com/Ropozi/Design2Video/releases/download/v0.4.0/annotated.mp4)
 
 ```sh
 python design2video/scripts/d2v.py board design2video/assets/annotated.json -o build/annotated
@@ -309,11 +309,11 @@ python design2video/scripts/d2v.py render design2video/assets/annotated.json -o 
 
 - **定位**　target 可用零件名、空对象组、@role 或 @layer。anchor 在逐帧世界轴包围盒中取值，三个分量从 0 到 1，默认中心。尺寸以平行于指定轴的边线表示，默认从最小角点出发。检查 report.json 以及实际画面，避免遮挡或引线交叉。软件不会识别不可见表面。尺寸仅供设计讲解，不能作为加工依据。
 - **时间**　start 与 end 相对当前镜头起点，单位秒。同一镜头内流程条和字幕不能重叠。相邻镜头的底栏发生重叠时，在转场中点交接。太短的字幕请放在转场之外。clean 只隐藏原标题，保留显式 overlays。
-- **Manim 可选**　默认 native 无需 Manim。另装 `python -m pip install -r requirements-manim.txt`，将 flow 或 process 的 engine 设为 manim，可使用 Manim 的透明矢量层。[下载 Manim 演示](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.4.0/annotated-manim.mp4)。已在 Python 3.11、Manim 0.22.1 下验证。路径由分镜指定，不执行流体或电路求解。
+- **Manim 可选**　默认 native 无需 Manim。另装 `python -m pip install -r requirements-manim.txt`，将 flow 或 process 的 engine 设为 manim，可使用 Manim 的透明矢量层。[下载 Manim 演示](https://github.com/Ropozi/Design2Video/releases/download/v0.4.0/annotated-manim.mp4)。已在 Python 3.11、Manim 0.22.1 下验证。路径由分镜指定，不执行流体或电路求解。
 
 ## 运镜、布光与材质
 
-[查看材质切换动画](docs/studio.gif) · [10 秒高清样片](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.3.0/studio.mp4)
+[查看材质切换动画](docs/studio.gif) · [10 秒高清样片](https://github.com/Ropozi/Design2Video/releases/download/v0.3.0/studio.mp4)
 
 新版示例使用同一套旋钮几何展示四种布光。保持旧项目的默认正交镜头和经典棚拍设置。
 
@@ -383,7 +383,7 @@ python design2video/scripts/d2v.py render product.3dm -o build/product
 
 ## 运行原版拆装样片
 
-[查看拆装动画](docs/dial.gif) · [分镜参数](design2video/assets/dial.json) · [11 秒 MP4](https://github.com/SSDADADADAD-A11Y/Design2Video/releases/download/v0.1.0/dial.mp4)
+[查看拆装动画](docs/dial.gif) · [分镜参数](design2video/assets/dial.json) · [11 秒 MP4](https://github.com/Ropozi/Design2Video/releases/download/v0.1.0/dial.mp4)
 
 拆解表达部件层次，未验证制造公差或实际装配路径。
 
