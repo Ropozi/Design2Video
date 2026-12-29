@@ -1,7 +1,3 @@
-#story {
-  margin: 8px 13px 0;
-  min-height: 36px;
-}
 #storyGrid {
   display: grid;
   grid-template-columns: minmax(260px, 0.88fr) minmax(340px, 1.25fr);
@@ -34,8 +30,8 @@
 #storyGrid input {
   width: 100%;
   min-width: 0;
-  background: #17191b;
-  border: 1px solid #42474b;
+  background: var(--well);
+  border: 1px solid var(--stroke);
   border-radius: 7px;
   padding: 8px;
   color: var(--ink);
@@ -68,8 +64,8 @@
 }
 #storyMessage {
   padding: 14px;
-  background: #282e26;
-  color: #d3ebb8;
+  background: var(--tint);
+  color: var(--key);
   border-radius: 8px;
   max-height: 120px;
   overflow: auto;
@@ -111,7 +107,7 @@
 #manualBox {
   max-height: 32vh;
   overflow: auto;
-  background: #181a1c;
+  background: var(--well);
   border: 1px solid var(--edge);
   border-radius: 8px;
   padding: 12px;
@@ -137,8 +133,8 @@
 #cloudBox input {
   width: 100%;
   min-width: 0;
-  background: #17191b;
-  border: 1px solid #42474b;
+  background: var(--well);
+  border: 1px solid var(--stroke);
   color: var(--ink);
   border-radius: 6px;
   padding: 7px;
@@ -147,14 +143,14 @@
 }
 #cloudBox {
   padding: 10px;
-  border: 1px solid #485242;
+  border: 1px solid var(--stroke);
   border-radius: 8px;
 }
 #cloudBox .inline {
   flex-wrap: wrap;
 }
 #restRow {
-  color: #ffd49e;
+  color: var(--warn);
   font-size: 12px;
 }
 #restOK {

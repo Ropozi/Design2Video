@@ -27,13 +27,15 @@ const coefficients = {
   anodized: [0.83, 0.35],
 };
 
+export function cameraProgress(shot, t) {
+  return shot.ease === "linear"
+    ? t
+    : shot.ease === "cinematic"
+      ? t ** 3 * (t * (6 * t - 15) + 10)
+      : t * t * (3 - 2 * t);
+}
 export function cameraPose(shot, t, aspect = 16 / 9) {
-  const u =
-    shot.ease === "linear"
-      ? t
-      : shot.ease === "cinematic"
-        ? t ** 3 * (t * (6 * t - 15) + 10)
-        : t * t * (3 - 2 * t);
+  const u = cameraProgress(shot, t);
   const at = (k, d) => (shot[k] ? shot[k][0] * (1 - u) + shot[k][1] * u : d);
   return {
     yaw: at("yaw", 25),
@@ -103,7 +105,7 @@ export function makeView(canvas, onPick, onOrbit, onBox) {
   const meshes = [];
   // A non-rendered group supplies bounds only. Do not reparent the product.
   const selectionBounds = new T.Group();
-  const outline = new T.BoxHelper(selectionBounds, 0xc4f479);
+  const outline = new T.BoxHelper(selectionBounds, 0xff793b);
   outline.visible = false;
   scene.add(outline);
   let enabled = false,

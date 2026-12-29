@@ -7,6 +7,7 @@ import { workspace } from "./workspace.js";
 import { storyPanel } from "./story.js";
 import { assemblyDialog } from "./assembly.js";
 import { icons } from "./icons.js";
+import { appearance, graph } from "./appearance.js";
 import { makeView } from "./view.js";
 const $ = (id) => document.getElementById(id);
 const html = (t = "") =>
@@ -45,7 +46,7 @@ function toast(s) {
     const p = document.createElement("p");
     p.id = "message";
     p.textContent = s;
-    p.style = "color:#ffbd83;padding:14px 0 0";
+    p.style = "color:var(--warn);padding:14px 0 0";
     $("dialogBody").append(p);
     return;
   }
@@ -155,6 +156,7 @@ let project = copy(original),
   renderKey = "",
   renderUrl = "";
 let understanding;
+const look = appearance({ $, icon, pick, playing: () => playing });
 const shot = () => project.shots[index];
 const duration = (s) => Math.round(s.seconds * project.fps) / project.fps;
 const span = (s, n) =>
@@ -329,7 +331,11 @@ function refresh() {
 function resize() {
   const r = $("stage").getBoundingClientRect(),
     a = project.size[0] / project.size[1];
-  const w = Math.min(r.width - 34, (r.height - 4) * a);
+  const full = document.fullscreenElement === $("center");
+  const w = Math.max(
+    1,
+    Math.min(r.width - (full ? 0 : 34), (r.height - (full ? 0 : 4)) * a),
+  );
   $("screen").style.width = w + "px";
   $("screen").style.height = w / a + "px";
   renderMesh();
@@ -509,13 +515,17 @@ $("fullscreen").onclick = async () => {
       editor.active() ? document.documentElement : $("center")
     ).requestFullscreen();
 };
-document.onfullscreenchange = () =>
-  ($("fullscreen").innerHTML = icon(
+document.onfullscreenchange = () => {
+  $("fullscreen").innerHTML = icon(
     document.fullscreenElement ? "Minimize" : "Maximize",
-  ));
+  );
+  look.progress(time / total());
+  resize();
+};
 function sync() {
   $("cursor").style.left = (time / total()) * 100 + "%";
   $("now").textContent = stamp(time);
+  if (document.fullscreenElement === $("center")) look.progress(time / total());
   $("play").innerHTML = icon(playing ? "Pause" : "Play");
   if (
     mode === "video" &&
@@ -551,6 +561,7 @@ function seek(t) {
         el.classList.toggle("selected", Number(el.dataset.shot) === index),
       );
     inspector();
+    look.reveal();
   }
   sync();
 }
@@ -565,6 +576,7 @@ function pick(n, seekTo = 0) {
 function pause() {
   const redraw = playing && mode === "mesh";
   playing = false;
+  look.wake();
   movie.pause();
   cancelAnimationFrame(raf);
   $("play").innerHTML = icon("Play");
@@ -604,6 +616,7 @@ async function play() {
   view?.reset();
   $("viewTools").hidden = true;
   playing = true;
+  look.wake();
   lastFrame = performance.now();
   raf = requestAnimationFrame(tick);
 }
@@ -652,7 +665,7 @@ function library() {
     old = box.scrollTop;
   if (lib === "shots") {
     box.innerHTML =
-      `<div class="labelrow">镜头列表 <em>${pad(project.shots.length)}</em><span class="grow"></span><button data-action="add" title="添加镜头">${icon("Plus")}</button></div>` +
+      `<div class="labelrow">镜头列表 <em>${pad(project.shots.length)}</em><span class="grow"></span><button id="gallery" aria-pressed="${document.body.classList.contains("gallery")}" title="切换分镜画廊">${icon(document.body.classList.contains("gallery") ? "List" : "LayoutGrid")}</button><button data-action="add" title="添加镜头">${icon("Plus")}</button></div>` +
       project.shots
         .map(
           (s, n) =>
@@ -751,6 +764,7 @@ function timeline() {
       return `<div class="clip ${index === n ? "selected" : ""}" draggable="true" data-shot="${n}" style="flex:${span(s, n)}" title="${html(s.name)}"><b>${pad(n + 1)}　${html(s.name)}<span>${duration(s).toFixed(1)}s</span></b><div class="filmstrip">${Array.from({ length: count }, (_, j) => thumb(s, (j + 0.5) / count)).join("")}</div></div>`;
     })
     .join("");
+  look.tracks(project.shots, span);
   paintRange($("zoom"));
 }
 $("zoom").oninput = () => {
@@ -802,6 +816,7 @@ for (const root of [$("clips"), $("libBody")]) {
       library();
       inspector();
     }
+    if (b?.id === "gallery") look.gallery();
     if (b?.dataset.action === "add") add(false);
     if (b?.dataset.action?.startsWith("switch:"))
       newProject(b.dataset.action.slice(7));
@@ -911,15 +926,18 @@ function inspector() {
   const s = shot(),
     box = $("insBody"),
     scroll = box.scrollTop;
-  $("shotNumber").textContent = pad(index + 1);
+  $("shotNumber").textContent =
+    pad(index + 1) + " / " + pad(project.shots.length);
+  $("chapter").textContent = pad(index + 1) + "　" + s.name;
   const buttons = [
     ["camera", "Camera", "相机"],
     ["material", "Palette", "材质"],
     ["light", "Sun", "灯光"],
     ["title", "PenLine", "文字"],
   ];
-  let content = `<div class="block"><label class="row"><span>镜头名称</span><input maxlength="50" id="shotName" value="${html(s.name)}"></label><div class="row"><span>时长</span>${numeric("seconds", s.seconds, s.assembly ? ((s.assembly.batches?.length ?? s.assembly.order.length) * 5 + 2) / project.fps : 0.25, s.assembly ? 1500 : 60, 0.25, "s")}</div></div>
- <div id="directorTools"><div class="inline"><button class="border" id="revise">改这一镜</button><button class="border" id="lockStory">${s.locked ? "解锁镜头" : "锁定镜头"}</button></div><div class="inline"><button id="shotSettings" class="border">${icon("SlidersHorizontal")}导演参数</button><button id="proof" class="border">${icon("ScanEye")}试渲本镜</button></div><small>${html(featureNames(project, s).join(" · ") || "检查当前镜头的首、中、尾帧")}</small></div>
+  $("directorTools").innerHTML =
+    `<div class="inline"><button class="border" id="revise">${icon("WandSparkles")}改这一镜</button><button class="border" id="lockStory">${s.locked ? "解锁镜头" : "锁定镜头"}</button></div><div class="inline"><button id="shotSettings" class="border">${icon("SlidersHorizontal")}导演参数</button><button id="proof" class="border">${icon("ScanEye")}试渲本镜</button></div><small>${html(featureNames(project, s).join(" · ") || "")}</small>`;
+  let content = `<div class="block" id="shotMeta"><label class="row"><span>镜头名称</span><input maxlength="50" id="shotName" title="镜头名称" value="${html(s.name)}"></label><div class="row"><span>时长</span>${numeric("seconds", s.seconds, s.assembly ? ((s.assembly.batches?.length ?? s.assembly.order.length) * 5 + 2) / project.fps : 0.25, s.assembly ? 1500 : 60, 0.25, "s")}</div></div>
  <div id="insTabs" class="tabs">${buttons.map(([k, ic, t]) => btn(ic, t, k, active(tab, k))).join("")}</div>`;
   if (tab === "camera") {
     content += `<div class="block"><div class="seg" id="ends">${btn("", "起始帧", "from", active(end, 0))}${btn("", "结束帧", "to", active(end, 1))}</div>
@@ -929,7 +947,7 @@ function inspector() {
     ${s.lens ? param("lens", "焦距", s.lens[end], 12, 180, 1, "mm") : ""}
     ${param("shift", "偏移", s.shift || 0, -0.4, 0.4, 0.005)}
     <label class="row"><span>运镜曲线</span><select id="ease">${opts({ cinematic: "电影缓动", smooth: "平滑", linear: "线性" }, s.ease || "smooth")}</select></label>
-    <label class="row"><span>投影</span><select id="projection">${opts({ persp: "透视", ortho: "正交" }, s.lens ? "persp" : "ortho")}</select></label></div>
+    ${graph(s, duration(s))}<label class="row"><span>投影</span><select id="projection">${opts({ persp: "透视", ortho: "正交" }, s.lens ? "persp" : "ortho")}</select></label></div>
     <div class="block"><h3>观察点</h3>${["X", "Y", "Z"].map((axis, i) => param("target" + i, axis, s.target?.[i] ?? (i === 2 ? defaultZ() : 0), -5, 5, 0.01)).join("")}</div>`;
   } else if (tab === "light") {
     content += `<div class="block"><h3>摄影棚预设</h3><div class="presets">${Object.entries(
@@ -971,7 +989,7 @@ let modelHeight = 0.8;
 let rhinoReport = null;
 const defaultZ = () => Number(modelHeight.toFixed(2));
 const ins = $("insBody");
-ins.onclick = (e) => {
+$("inspector").onclick = (e) => {
   const b = e.target.closest("button");
   if (!b || b.disabled) return;
   const act = b.dataset.action;
@@ -985,6 +1003,7 @@ ins.onclick = (e) => {
   if (b.id === "proof") return proof().catch((e) => toast(e.message));
   if (b.closest("#insTabs")) {
     tab = act;
+    ins.scrollTop = 0;
     inspector();
     if (tab === "material" || tab === "light") switchMode("mesh");
     if (tab !== "material") view?.highlight(null);
@@ -1061,6 +1080,7 @@ ins.onchange = (e) => {
     k = input.dataset.number;
   if (input.dataset.key) {
     sliding = false;
+    look.tracks(project.shots, span);
     persist();
     scheduleThumb();
     return;
@@ -1239,11 +1259,13 @@ function exportDialog(kind = "film") {
   openDialog(
     "export",
     title,
-    `<div class="row"><b class="ellipsis">${html(project.name)}</b><em>${kind === "poster" ? "镜头 " + pad(index + 1) : project.shots.length + " 个镜头"}</em></div>
+    `<div class="exportCover">${thumb(shot())}<span>当前镜头参考 · ${html(shot().name)}</span></div>
+    <div class="row"><b class="ellipsis">${html(project.name)}</b><em>${kind === "poster" ? "镜头 " + pad(index + 1) : project.shots.length + " 个镜头"}</em></div>
  ${
    kind === "film"
      ? `<label class="row">分辨率<select id="res">${opts({ [size]: size.replace("x", " × "), "960x540": "540p · 960 × 540", "1280x720": "720p · 1280 × 720", "1920x1080": "1080p · 1920 × 1080", "3840x2160": "4K · 3840 × 2160" }, size)}</select></label>
  <label class="row">帧率<select id="rate">${opts({ [project.fps]: project.fps + " fps", 12: "12 fps", 24: "24 fps", 25: "25 fps", 30: "30 fps", 60: "60 fps" }, project.fps)}</select></label>
+ <div class="row"><span>预计时长</span><small id="filmLength"></small></div>
  <label class="row">采样数<input id="samples" type="number" min="1" max="256" value="${project.samples}"></label>`
      : ""
  }
@@ -1251,6 +1273,24 @@ function exportDialog(kind = "film") {
  <p class="note">使用本机 Blender Cycles 渲染。加入队列后可继续编辑，已提交的镜头参数会保留。渲染期间请保持本地服务运行。</p>
  ${endBtns("加入渲染队列", "submit:" + kind)}`,
   );
+  if (kind === "film") {
+    const rate = $("rate");
+    rate.onchange = () => {
+      const fps = +rate.value;
+      const frames = project.shots.reduce(
+        (sum, s) =>
+          sum +
+          Math.round(s.seconds * fps) -
+          (s.transition
+            ? Math.max(1, Math.round((s.transition.frames * fps) / project.fps))
+            : 0),
+        0,
+      );
+      $("filmLength").textContent =
+        (frames / fps).toFixed(2) + " 秒 · " + frames + " 帧";
+    };
+    rate.onchange();
+  }
 }
 $("export").onclick = () => exportDialog();
 $("snapshot").onclick = () => exportDialog("poster");
@@ -1374,6 +1414,10 @@ $("help").onclick = () =>
       保存项目: "Ctrl + S",
       "撤销 / 重做": "Ctrl + Z / Y",
       全屏预览: "F",
+      外观: "T · 切换石墨黑与雾银白",
+      构图线: "G",
+      侧栏宽度: "宽屏拖动分隔线 · 双击或 Home 还原",
+      改这一镜: "R · 非场景编辑时",
       "环绕 / 缩放": "拖动 / 滚轮",
       选取材质目标: "点击模型零件",
       镜头排序: "拖动分镜或时间轴片段",
@@ -1382,7 +1426,12 @@ $("help").onclick = () =>
       .join(""),
   );
 document.onkeydown = (e) => {
-  if (modal.open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (
+    document.body.inert ||
+    modal.open ||
+    /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
+  )
+    return;
   const k = e.key.toLowerCase();
   if (understanding?.active() && !["f", "z", "a"].includes(k)) {
     if (k === "escape") understanding.close();
@@ -1390,6 +1439,12 @@ document.onkeydown = (e) => {
     return;
   }
   if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.repeat && ["t", "g", "f", "r"].includes(k)) return;
+    if (k === "t") return $("theme").click();
+    if (k === "g") return $("gridToggle").click();
+    if (document.fullscreenElement === $("center") && ["e", "r"].includes(k))
+      return;
+    if (k === "r" && !editor.active()) return storyPanelOpen(true);
     if (k === "e") {
       e.preventDefault();
       editor.toggle();
@@ -1540,6 +1595,7 @@ understanding = productPanel({
   },
 });
 const storyPanelOpen = storyPanel({
+  thumb,
   $,
   html,
   api,
@@ -1551,7 +1607,12 @@ const storyPanelOpen = storyPanel({
   ctx: () => ({ project, index }),
 });
 $("story").onclick = () => storyPanelOpen(false);
-const status = await api("status");
+document.body.inert = true;
+const status = await api("status").catch((e) => {
+  document.body.inert = false;
+  toast("无法连接工作台，请重新启动本机服务");
+  throw e;
+});
 
 const missing = Object.entries(status.tools)
   .filter(([, ok]) => !ok)
@@ -1575,6 +1636,7 @@ if (last) {
   }
 }
 boot(saved || original, saved ? last : null, true);
+document.body.inert = false;
 // Never open a draft for the sample model while the saved project loads.
 $("story").disabled = false;
 $("assembly").disabled = false;

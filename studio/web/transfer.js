@@ -73,7 +73,7 @@ export function transfer({
     <p class="note">补网格模式 · ${html(meshLabels[report.quality])}　跳过隐藏、定义或参考对象 ${report.skipped} 件</p>
     ${
       failed
-        ? `<p style="color:#ffbd83">缺失 ${failed} 件 · ${html(hint)}</p>
+        ? `<p style="color:var(--warn)">缺失 ${failed} 件 · ${html(hint)}</p>
     <div style="max-height:190px;overflow:auto">${report.errors
       .slice(0, 80)
       .map(
@@ -106,10 +106,10 @@ export function transfer({
     openDialog(
       "import",
       "导入三维模型",
-      `<p class="note">支持多选 STL、单个 3MF Core、自包含 GLB、无外部材质库的 OBJ、Rhino 3DM。3DM 上限 2 GiB，GLB / OBJ 上限 150 MiB。仅导入可信模型。</p>
+      `<button class="border" id="drop" data-action="choose">${icon("Upload")}<b>选择或拖入模型</b><small>STL　3MF　3DM　GLB　OBJ</small></button><div class="sourceKinds"><p><b>多件装配</b><small>多选 STL 或单个 3MF Core · 可附说明书</small></p><p><b>单个模型</b><small>3DM ≤ 2 GiB · 自包含 GLB 或无 MTL 的 OBJ ≤ 150 MiB</small></p></div>
       <label class="row">3DM 缺失网格<select id="meshQuality">${opts(meshLabels, "standard")}</select></label>
       <p class="note">优先读取已有网格。可通过本机已授权的 Rhino 8 自动补齐缺失网格，源文件保持不变。</p>
-      <button class="border" id="drop" style="width:100%;height:120px;margin:16px 0;border-style:dashed" data-action="choose">${icon("Upload")}选择或拖入模型</button><p class="note">导入会新建项目，当前工程自动保留。模型仅发送到本机服务。</p>`,
+      <p class="note">仅导入可信模型。文件保留在本机，导入将新建项目。</p>`,
     );
     $("drop").ondragover = (e) => e.preventDefault();
     $("drop").ondrop = (e) => {

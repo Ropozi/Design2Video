@@ -10,19 +10,19 @@
     <link rel="stylesheet" href="/workspace.css" />
     <link rel="stylesheet" href="/product.css" />
     <link rel="stylesheet" href="/story.css" />
+    <link rel="stylesheet" href="/appearance.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
     <header>
       <div class="wordmark">
-        <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <svg viewBox="0 0 34 34" fill="none" aria-hidden="true">
           <path
-            d="M4 3h12L32 12v12L16 33H4V3Z"
+            d="M5 4H15A13 13 0 0 1 15 30H5Z"
             stroke="currentColor"
-            stroke-width="3.3"
-            stroke-linejoin="round"
+            stroke-width="3.8"
           />
-          <path d="M12 10.5 25 18 12 25.5Z" fill="currentColor" /></svg
+          <path d="M11 10H15A7 7 0 0 1 15 24H11Z" fill="var(--signal)" /></svg
         ><b>Design2Video</b><span>Studio</span>
       </div>
       <div class="file">
@@ -39,6 +39,8 @@
           <i data-i="ListVideo"></i><span>渲染队列</span
           ><em id="count" hidden></em>
         </button>
+        <button id="theme" title="切换明暗外观 · T"></button>
+        <button id="story" disabled><i data-i="Sparkles"></i> AI 导演</button>
         <button class="primary" id="export">
           <i data-i="ArrowUpRight"></i>导出视频
         </button>
@@ -52,11 +54,8 @@
           ><button data-lib="models"><i data-i="Box"></i>模型</button>
         </div>
         <div id="libBody"></div>
-        <button id="story" class="primary" disabled>
-          <i data-i="WandSparkles"></i> AI 导演
-        </button>
         <button id="assembly" class="border" disabled>
-          <i data-i="Boxes"></i>生成散件自组装
+          <i data-i="Boxes"></i>散件自组装
         </button>
         <div class="import">
           <button class="border" id="direct">
@@ -68,6 +67,9 @@
       </aside>
       <section id="center">
         <div class="viewbar">
+          <button id="leftPanel" title="收放分镜栏" aria-controls="library">
+            <i data-i="PanelLeft"></i>
+          </button>
           <div class="seg" id="modes">
             <button data-mode="video" class="active">
               <i data-i="Film"></i>成片预览</button
@@ -85,8 +87,18 @@
             <i data-i="Layers"></i>场景编辑
           </button>
           <span class="grow"></span><small id="format"></small
+          ><span id="chapter"></span
+          ><button id="gridToggle" title="构图辅助线 · G" aria-pressed="false">
+            <i data-i="Grid2X2"></i></button
           ><button id="fullscreen" title="全屏预览 · F">
             <i data-i="Maximize"></i>
+          </button>
+          <button
+            id="rightPanel"
+            title="收放镜头属性"
+            aria-controls="inspector"
+          >
+            <i data-i="PanelRight"></i>
           </button>
         </div>
         <div id="stage">
@@ -108,6 +120,7 @@
             ></video>
             <canvas id="canvas" hidden></canvas>
             <svg id="gizmo" class="cad" aria-label="三维操作手柄"></svg>
+            <div id="gridGuide" hidden></div>
             <div id="busy" hidden></div>
             <div id="viewTools" hidden>
               <button id="fit" title="回到当前运镜">
@@ -129,6 +142,7 @@
               <i data-i="SkipForward"></i>
             </button>
           </div>
+          <div id="chapters"></div>
           <div class="tools">
             <button id="loop" title="循环"><i data-i="Repeat"></i></button
             ><button id="snapshot" title="渲染当前帧 4K 封面">
@@ -146,10 +160,31 @@
           </button>
         </div>
         <div id="insBody"></div>
+        <div id="directorTools"></div>
       </aside>
       <aside class="cad" id="scenePanel"></aside>
       <aside class="cad" id="posePanel"></aside>
       <aside id="productPanel" hidden></aside>
+      <div
+        id="leftGrip"
+        class="splitGrip"
+        role="separator"
+        tabindex="0"
+        aria-controls="library"
+        aria-label="调整分镜栏宽度"
+        aria-orientation="vertical"
+        title="拖动调整分镜栏 · 双击还原"
+      ></div>
+      <div
+        id="rightGrip"
+        class="splitGrip"
+        role="separator"
+        tabindex="0"
+        aria-controls="inspector"
+        aria-label="调整属性栏宽度"
+        aria-orientation="vertical"
+        title="拖动调整属性栏 · 双击还原"
+      ></div>
     </main>
     <section class="timeline">
       <div class="timebar">
@@ -158,7 +193,13 @@
         ><button id="remove" title="删除当前镜头">
           <i data-i="Trash2"></i>
         </button>
-        <span class="grow"></span><small id="fps"></small
+        <button
+          id="motionToggle"
+          aria-pressed="true"
+          title="显示或隐藏运镜摘要"
+        >
+          <i data-i="SlidersHorizontal"></i>运镜</button
+        ><span class="grow"></span><small id="fps"></small
         ><button id="zoomOut" title="缩小"><i data-i="ZoomOut"></i></button
         ><input
           type="range"
@@ -177,6 +218,7 @@
           <div id="rail">
             <div id="ruler"></div>
             <div id="clips"></div>
+            <div id="moves"></div>
             <div id="cursor"></div>
           </div>
         </div>
@@ -188,7 +230,7 @@
       <span class="grow"></span><small id="footerNote">本地工作台</small
       ><button id="help" title="快捷键与帮助">
         <i data-i="Keyboard"></i>快捷键</button
-      ><small>v0.13.1</small>
+      ><small>v0.13.2</small>
     </footer>
     <input
       type="file"

@@ -189,8 +189,8 @@ export function channels({
     if (!box || !tr || tr.keys.length < 2) return;
     const keys = tr.keys;
     box.innerHTML = `<div class="curveHead"><b>速度曲线</b><small>${i + 1} → ${i + 2}</small></div>
-  <svg id="bezier" viewBox="0 0 240 124" aria-label="区间进度曲线"><path d="M12 10H228M12 62H228M12 114H228M120 10V114" stroke="#40464b"/>
-  <path id="handles" stroke="#82898e"/><path id="spline" stroke="#c4f479" stroke-width="2.5"/>
+  <svg id="bezier" viewBox="0 0 240 124" aria-label="区间进度曲线"><path d="M12 10H228M12 62H228M12 114H228M120 10V114" stroke="var(--stroke)"/>
+  <path id="handles" stroke="#82898e"/><path id="spline" stroke="var(--key)" stroke-width="2.5"/>
   <circle data-h="0" cx="84" r="6"/><circle data-h="1" cx="156" r="6"/></svg>
   <div class="poseBtns"><button>线性</button><button>缓入</button><button>缓出</button><button>平滑</button></div>`;
     const svg = $("bezier");

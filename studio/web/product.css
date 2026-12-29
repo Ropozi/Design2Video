@@ -1,11 +1,11 @@
 #understand {
   font-size: 12px;
-  color: #d0eba9;
-  background: #263020;
-  border-color: #435038;
+  color: var(--key);
+  background: var(--tint);
+  border-color: var(--stroke);
 }
 #understand.active {
-  color: #16210b;
+  color: var(--reverse);
   background: var(--key);
 }
 body.understanding .treeRow button:not(.treeName):not([data-op="fold"]),
@@ -54,7 +54,7 @@ body.understanding {
   grid-row: 1;
   min-height: 0;
   border-left: 1px solid var(--edge);
-  background: #1a1d20;
+  background: var(--panel);
 }
 #productPanel
   :is(
@@ -86,18 +86,18 @@ body.understanding {
   font-variant-numeric: tabular-nums;
 }
 .profileTools {
-  background: #212529;
+  background: var(--chip);
 }
 #profileBody {
   padding: 14px;
   overflow: auto;
   flex: 1;
   scrollbar-width: thin;
-  scrollbar-color: #454a4f transparent;
+  scrollbar-color: var(--track) transparent;
 }
 #profileBody article {
-  background: #24282c;
-  border: 1px solid #383d41;
+  background: var(--chip);
+  border: 1px solid var(--stroke);
   border-radius: 9px;
   margin: 0 0 9px;
   padding: 11px 12px;
@@ -108,14 +108,14 @@ body.understanding {
 #profileBody p,
 .profileWarn {
   font-size: 12px;
-  color: #abb3bd;
+  color: var(--dim);
   line-height: 1.65;
   margin: 0 0 14px;
 }
 #profileBody article > small {
   display: block;
   margin: 4px 0 7px;
-  color: #9ea7b2;
+  color: var(--dim);
 }
 #productPanel button {
   min-height: 27px;
@@ -138,14 +138,14 @@ body.understanding {
 }
 #productPanel [data-op="confirm"],
 #productPanel [data-bind] {
-  background: #343e29;
+  background: var(--tint);
 }
 #productPanel .status-pending,
 .profileWarn {
-  color: #f6ba73;
+  color: var(--warn);
 }
 #productPanel .status-stale {
-  color: #ff9483;
+  color: var(--danger);
 }
 #productPanel .profileWarn {
   padding: 8px 15px;
@@ -159,7 +159,7 @@ body.understanding {
   margin: 7px 0 10px;
 }
 #profileBody label {
-  color: #b9c1c8;
+  color: var(--dim);
   display: block;
   margin-bottom: 14px;
 }
@@ -174,8 +174,8 @@ body.understanding {
   accent-color: var(--key);
 }
 .profileFoot {
-  border-top: 1px solid #383d41;
-  background: #202327;
+  border-top: 1px solid var(--stroke);
+  background: var(--panel);
 }
 .profileFoot input {
   width: 70px;

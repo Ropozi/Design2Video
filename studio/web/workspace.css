@@ -16,12 +16,12 @@ body.editing {
 }
 #workspace {
   color: var(--key);
-  background: #232b20;
+  background: var(--tint);
   font-size: 12px;
 }
 .editing #workspace {
-  background: #303438;
-  color: #ddd;
+  background: var(--raised);
+  color: var(--ink);
 }
 .editing #center {
   grid-column: 2;
@@ -91,7 +91,7 @@ body.zen {
 }
 #viewModes .pressed {
   background: var(--key);
-  color: #131716;
+  color: var(--reverse);
 }
 #cubeDock {
   right: 14px;
@@ -122,8 +122,8 @@ body.zen {
   border-radius: 3px;
 }
 #navCube button:hover {
-  background: #c4f479;
-  color: #101710;
+  background: var(--key);
+  color: var(--reverse);
 }
 #homeView {
   margin-top: 11px;
@@ -133,7 +133,7 @@ body.zen {
   top: 12px;
   left: 68px;
   border-radius: 5px;
-  background: #272e23;
+  background: var(--tint);
   color: var(--key);
   padding: 4px 8px;
 }
@@ -190,11 +190,11 @@ body.zen {
   padding: 0 5px;
   gap: 4px;
   min-height: 29px;
-  background: #292d32;
+  background: var(--chip);
 }
 .sceneTools button:hover,
 .poseBtns button:hover {
-  background: #41474d;
+  background: var(--hover);
 }
 .sceneTools button svg {
   width: 14px;
@@ -212,7 +212,7 @@ body.zen {
 #insertKey,
 #rebuild {
   color: var(--key);
-  background: #2d3727;
+  background: var(--tint);
 }
 #treeRows,
 #poseContents,
@@ -221,7 +221,7 @@ body.zen {
   flex: 1;
   min-height: 0;
   scrollbar-width: thin;
-  scrollbar-color: #454a4f transparent;
+  scrollbar-color: var(--track) transparent;
 }
 #treeRows {
   padding: 6px 0;
@@ -237,7 +237,7 @@ body.zen {
 }
 .treeRow.chosen,
 .lane.current {
-  background: #33402a;
+  background: var(--tint);
   color: var(--key);
 }
 .treeRow button,
@@ -252,7 +252,7 @@ body.zen {
 .treeRow svg {
   width: 14px;
   height: 14px;
-  color: #969fa7;
+  color: var(--dim);
 }
 .treeRow .treeName,
 .laneName button:first-child {
@@ -267,7 +267,7 @@ body.zen {
   font: 10px var(--mono);
 }
 .treeRow button.fixed {
-  color: #edb870;
+  color: var(--warn);
 }
 .newLayer {
   padding: 4px 10px 8px;
@@ -304,16 +304,16 @@ body.zen {
 }
 .axisRow b {
   text-align: center;
-  color: #ff9185;
+  color: var(--axisX);
 }
 .axisRow b:nth-child(3) {
-  color: #8bdb98;
+  color: var(--axisY);
 }
 .axisRow b:nth-child(4) {
-  color: #8abfff;
+  color: var(--axisZ);
 }
 #poseContents p {
-  color: #aeb4bb;
+  color: var(--dim);
   font-size: 12px;
   line-height: 1.8;
   margin: 12px 0;
@@ -329,13 +329,13 @@ body.zen {
   display: block;
 }
 #curveBox:not(:empty) {
-  border-top: 1px solid #393d42;
+  border-top: 1px solid var(--stroke);
   margin-top: 16px;
   padding-top: 12px;
 }
 #bezier {
   margin-top: 10px;
-  background: #141719;
+  background: var(--well);
   border-radius: 6px;
   width: 100%;
   height: auto;
@@ -343,7 +343,7 @@ body.zen {
   touch-action: none;
 }
 #bezier circle {
-  fill: #c4f479;
+  fill: var(--key);
   cursor: ns-resize;
   stroke: #171c16;
   stroke-width: 2;
@@ -353,8 +353,8 @@ body.zen {
   display: flex;
   flex-direction: column;
   position: relative;
-  background: #181b1d;
-  border-top: 1px solid #323638;
+  background: var(--top);
+  border-top: 1px solid var(--edge);
   min-height: 0;
   user-select: none;
 }
@@ -373,7 +373,7 @@ body.zen {
   min-height: 26px;
   font-size: 12px;
   padding: 4px 8px;
-  background: #272b2f;
+  background: var(--chip);
   max-width: 230px;
 }
 .lane,
@@ -382,7 +382,7 @@ body.zen {
   grid-template-columns: var(--nameW) 1fr;
   align-items: center;
   height: 32px;
-  border-bottom: 1px solid #292d30;
+  border-bottom: 1px solid var(--edge);
 }
 .rulerRow {
   height: 25px;
@@ -403,7 +403,7 @@ body.zen {
   top: 43px;
   bottom: 0;
   width: 1px;
-  background: #c4f479;
+  background: var(--key);
   pointer-events: none;
 }
 #trackCursor:before {
@@ -411,7 +411,7 @@ body.zen {
   position: absolute;
   top: 0;
   left: -4px;
-  border-top: 7px solid #c4f479;
+  border-top: 7px solid var(--key);
   border-inline: 4px solid transparent;
 }
 .timeLine {
@@ -419,7 +419,7 @@ body.zen {
   height: 100%;
   background: repeating-linear-gradient(
     to right,
-    #ffffff0d 0 1px,
+    var(--edge) 0 1px,
     transparent 1px 12.5%
   );
   cursor: crosshair;
@@ -434,7 +434,7 @@ body.zen {
   border-radius: 4px;
 }
 .current i {
-  background: #789c554f;
+  background: var(--tint);
 }
 .timeLine button {
   position: absolute;
@@ -449,7 +449,7 @@ body.zen {
   border: 1px solid #253544;
 }
 .current .timeLine button {
-  background: #c4f479;
+  background: var(--key);
 }
 .timeLine button:hover:not(:disabled) {
   background: white;
@@ -460,7 +460,7 @@ body.zen {
   top: 6px;
   transform: translateX(-50%);
   font: 11px var(--mono);
-  color: #a5afb7;
+  color: var(--dim);
 }
 .emptyTracks {
   display: block;

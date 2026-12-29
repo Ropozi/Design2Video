@@ -9,6 +9,7 @@ export function storyPanel({
   replace,
   toast,
   ctx,
+  thumb,
 }) {
   return (single) => {
     const { project, index } = ctx();
@@ -46,7 +47,8 @@ ${cloudMarkup}
     const active = () => modal.open && box.isConnected;
     let ref = null;
     function clear() {
-      out.replaceChildren();
+      const s = project.shots[scope.value === "film" ? index : +scope.value];
+      out.innerHTML = `<figure class="storyPreview">${thumb(s)}<figcaption>原镜参考　·　${html(s.name)}</figcaption></figure>`;
       message.textContent = "先生成提案再选择应用。可撤销，原始模型保持不变。";
     }
     function hints() {
@@ -64,7 +66,10 @@ ${cloudMarkup}
         .join("");
     }
     box.oninput = clear;
-    scope.onchange = hints;
+    scope.onchange = () => {
+      hints();
+      clear();
+    };
     $("ideas").onclick = (e) => {
       if (e.target.matches("button")) {
         prompt.value = e.target.textContent;
@@ -136,7 +141,25 @@ ${cloudMarkup}
       ]
         .filter(Boolean)
         .join(" · ");
-      out.innerHTML = `<div id="proposalTabs">${data.options.map((o, i) => `<button data-option="${i}" class="${i === selected ? "primary" : "border"}">${html(o.title)}</button>`).join("")}</div>
+      out.innerHTML = `<div id="proposalTabs">${data.options
+        .map((o, i) => {
+          const target = shotOnly
+            ? data.index
+            : i === 2
+              ? o.summary.length - 1
+              : i === 1
+                ? o.summary.findIndex(
+                    (x) => x.why.includes("细节") || x.why.includes("主体"),
+                  )
+                : 0;
+          const proposed =
+            o.project.shots[
+              target < 0 ? Math.min(1, o.project.shots.length - 1) : target
+            ];
+          const source = project.shots.find((x) => x.id === proposed.id);
+          return `<button data-option="${i}" aria-pressed="${i === selected}" class="border"><span class="proposalImage">${source ? thumb(source) : thumb(project.shots[index])}</span><b>${html(o.title)}</b><small>${(o.frames / o.project.fps).toFixed(1)} s</small></button>`;
+        })
+        .join("")}</div><small>缩略图为原镜参考，应用后可试渲确认。</small>
  <p>${p.shots.length} 镜　/　${+(option.frames / p.fps).toFixed(2)} 秒　/　${p.fps} fps</p>
  <div class="storyList">${option.summary
    .map((s, i) => {

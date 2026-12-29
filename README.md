@@ -4,9 +4,15 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[Windows x64 便携版](https://github.com/Ropozi/Design2Video/releases/download/v0.13.1/Design2Video-Studio-0.13.1-Windows-x64.zip) · [v0.13.1 发布页](https://github.com/Ropozi/Design2Video/releases/tag/v0.13.1) · [工作台手册](studio/README.md) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/Ropozi/Design2Video/releases/download/v0.13.2/Design2Video-Studio-0.13.2-Windows-x64.zip) · [v0.13.2 发布页](https://github.com/Ropozi/Design2Video/releases/tag/v0.13.2) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
-![在 Studio 中用本机 Qwen3 对比三套导演方案，首镜已锁定](docs/story.png)
+![Design2Video Studio 石墨黑工作台，Orris 分镜、相机插值曲线和运镜摘要](docs/studio-0132.png)
+
+## v0.13.2 · 工作台外观与专注审片
+
+按 **T** 在石墨黑与雾银白之间切换，按 **G** 查看构图线，按 **F** 进入专注审片。侧栏可收起，宽屏下可拖动调宽。分镜支持画廊浏览，时间轴新增运镜摘要，相机面板显示真实插值曲线。AI 提案显示原镜参考图，视频导出前可核对时长和帧数。
+
+[雾银白工作台](docs/silver-0132.png) · [新版工作台操作](studio/README.md)
 
 ## v0.13.1 · 多零件导入、说明书装配与云端 API
 
