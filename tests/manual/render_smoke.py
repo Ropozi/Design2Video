@@ -49,6 +49,24 @@ def template(name):
     return server.dispatch("/api/template", {"template": name})
 
 
+# Check the profile against the actual Blender inventory, then exercise
+# natural-language revision and render the edited product shot.
+profile = template("product-profile")
+job = server.enqueue({"mode": "film", "project": profile})
+assert server.read(server.HOME / "jobs" / job["id"] / "project.json") == profile
+proposal = server.dispatch(
+    "/api/story", {"project": profile, "prompt": "只把第二镜改为低机位慢推"}
+)
+edited = proposal["options"][0]["project"]
+assert edited["shots"][1]["pitch"] == [12, 12]
+assert (
+    edited["shots"][:1] + edited["shots"][2:]
+    == profile["shots"][:1] + profile["shots"][2:]
+)
+edited["shots"] = [edited["shots"][1]]
+edited["shots"][0]["seconds"] = 1
+run("产品分镜", edited)
+
 film = template("competition")
 cut = next(s for s in film["shots"] if "section" in s)
 cut.update(seconds=1)

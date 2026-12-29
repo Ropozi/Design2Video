@@ -48,7 +48,19 @@ class ProjectTests(unittest.TestCase):
                 saved = server.read(
                     self.root / "projects" / record["id"] / "project.json"
                 )
-                job = server.enqueue({"mode": "film", "project": saved})
+                # Keep this serialization test independent of Blender. The CPU
+                # render smoke test exercises the real preview and evidence check.
+                with (
+                    patch.object(server, "preview") as preview,
+                    patch.object(server.product, "check_render") as check_render,
+                ):
+                    job = server.enqueue({"mode": "film", "project": saved})
+                    if saved.get("product"):
+                        preview.assert_called_once_with(saved["model"])
+                        check_render.assert_called_once_with(
+                            {**saved, "model_sha256": saved["model"]},
+                            preview.return_value,
+                        )
                 self.assertEqual(
                     p, server.read(self.root / "jobs" / job["id"] / "project.json")
                 )
