@@ -124,7 +124,12 @@ export function assemblyDialog({
     );
     let groups;
     try {
-      groups = await api("assembly", { model: project.model, inspect: true });
+      groups = await api("assembly", {
+        model: project.model,
+        inspect: true,
+        product: project.product,
+        hidden: project.sceneState?.hidden,
+      });
     } catch (e) {
       if (get("readingParts")) get("readingParts").textContent = e.message;
       return;
@@ -242,6 +247,8 @@ export function assemblyDialog({
           return toast("需要为装配和收尾留出两个镜头");
         const shots = await api("assembly", {
           model: project.model,
+          product: project.product,
+          hidden: project.sceneState?.hidden,
           aspect: project.size[0] / project.size[1],
           base,
           order,
@@ -277,6 +284,8 @@ export function assemblyDialog({
               }
             : {}),
           assembly: shots[0].assembly,
+          visibleParts: shots[0].visibleParts,
+          stateId: shots[0].stateId,
           seconds: shots[0].seconds,
         };
         apply(

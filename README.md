@@ -4,9 +4,19 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[Windows x64 便携版](https://github.com/Ropozi/Design2Video/releases/download/v0.11.0/Design2Video-Studio-0.11.0-Windows-x64.zip) · [v0.11.0 发布页](https://github.com/Ropozi/Design2Video/releases/tag/v0.11.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/Ropozi/Design2Video/releases/download/v0.13.0/Design2Video-Studio-0.13.0-Windows-x64.zip) · [v0.13.0 发布页](https://github.com/Ropozi/Design2Video/releases/tag/v0.13.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
-![Design2Video Studio 三维场景编辑，左侧零件树，中间为 Dial 展开状态，右侧变换和动画曲线，下方是五条独立轨道](docs/workspace.png)
+![在 Studio 中用本机 Qwen3 对比三套导演方案，首镜已锁定](docs/story.png)
+
+## v0.13.0 · 本地 AI 导演与参考片节奏分析
+
+[观看 12 秒 Dial 样片](https://github.com/Ropozi/Design2Video/releases/download/v0.13.0/Dial-AI-Director.mp4) · [打开可编辑工程](examples/Dial-AI-Director.json)
+
+在 Studio 点「AI 导演」，输入“做一条 12 秒暗场产品片，突出旋钮滚花，低机位慢推”。可选本机参考视频，对比最多三套方案，确认后再应用。选中分镜点「改这一镜」可以只改局部。默认使用离线规则，可切换到本机 Ollama，模型需另备。[操作说明和命令行示例](studio/PROJECTS.md)
+
+## v0.12.0 · 产品理解与卖点分镜
+
+Studio 和 CLI 提供[产品档案与证据绑定](studio/PROJECTS.md)。点击「产品理解」检查模块、关联卖点、预览分镜草案。仅使用已确认的目标生成卖点镜头，保留未确认条目供复核。[打开 15 秒 Dial 示例工程](design2video/assets/product-profile.json)。
 
 ## v0.11.0 · 工程统一与可靠性升级
 
@@ -21,6 +31,8 @@ Studio 可以打开 8 个示例工程，保留导演标注和构图目标。用�
 [Rhino 导入与依赖](studio/README.md)　此版本一并包含 v0.10.1 的 3DM 导入修复。已有网格可直接读取。缺失时可调用 Windows 上已授权的 Rhino 8 自动补齐。支持展开内嵌块实例、下载诊断报告和复用完整网格缓存。部分对象失败时，可自行选择是否仅导入可用件。
 
 ## v0.10.0 · 三维场景与动画工作区
+
+![Design2Video Studio 三维场景编辑，左侧零件树，中间为 Dial 展开状态，右侧变换和动画曲线，下方是五条独立轨道](docs/workspace.png)
 
 [观看 13 秒 Dial 样片 · 1080p](https://github.com/Ropozi/Design2Video/releases/download/v0.10.0/Dial-Workspace.mp4) · [编辑手册](studio/WORKSPACE.md) · [可编辑的 13 秒 Dial 工程](design2video/assets/workspace.json)
 
@@ -460,7 +472,7 @@ python design2video/scripts/d2v.py render project.json -o build/speaker
 
 ## 范围与验证
 
-v0.11.0 支持镜头内的零件变换轨道、静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
+v0.13.0 支持镜头内的零件变换轨道、静态模型的产品展示、分层拆解、动态剖切和竞赛叙事。当前输出为无声视频。KeyShot 动画渲染、机构求解、流体仿真、旁白和自动碰撞检测尚未实现。分镜抽查及亮度检查不能替代逐帧审阅。
 
 运行 `python -m unittest discover -s tests -v` 检查分镜约束、缓存和真实视频编码。完整 Blender 验证使用上面的内置样片命令。CI 配置覆盖参数、缓存、CAD 读取、转场、视频编码，以及使用固定 Blender 版本的 CPU 实渲检查。
 

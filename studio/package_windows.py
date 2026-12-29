@@ -69,10 +69,15 @@ def main():
                 shutil.copy2(dist.locate_file(file), destination)
     for file in (ROOT / "studio/web").glob("LICENSE*"):
         shutil.copy2(file, notice)
-    shutil.make_archive(
+    archive = shutil.make_archive(
         str(OUT / "Design2Video-Studio-Windows-x64"), "zip", root_dir=OUT, base_dir=NAME
     )
     print(release / (NAME + ".exe"))
+    if __package__:
+        from .desktop import refresh_if_enabled
+    else:
+        from desktop import refresh_if_enabled
+    refresh_if_enabled(archive, ROOT)
 
 
 if __name__ == "__main__":

@@ -43,6 +43,18 @@ export function workspace({
   const btn = (id, label, ic = "", title = label) =>
     `<button id="${id}" title="${title}">${ic ? icon(ic) : ""}${label}</button>`;
   const selected = () => new Set(selection);
+  function stateMask(project) {
+    const p = project.product;
+    const state = p?.states.find((s) => s.id === p.activeState);
+    if (!state) return {};
+    const ids = new Set(state.members);
+    return {
+      stateId: state.id,
+      visibleParts: data.parts
+        .filter((x) => ids.has(x.uid))
+        .map((x) => x.object),
+    };
+  }
   function options() {
     ctx().view?.options({ enabled, isolated, quality, pickPivot: pivotMode });
   }
@@ -200,6 +212,8 @@ export function workspace({
         const tracks = await api("explode", {
           model: project.model,
           locked: [...fixed],
+          product: project.product,
+          hidden: project.sceneState?.hidden,
         });
         if (ctx().project !== project || !enabled) return;
         for (const tr of tracks)
@@ -207,10 +221,19 @@ export function workspace({
             k.t =
               Math.round(k.t * (4 * project.fps - 1)) / (4 * project.fps - 1);
         selection = tracks[0].members.slice();
-        const camera = explosionCamera(tracks, byName, project.size);
+        const mask = stateMask(project);
+        const keep = new Set(mask.visibleParts);
+        const camera = explosionCamera(
+          tracks,
+          keep.size
+            ? new Map([...byName].filter(([n]) => keep.has(n)))
+            : byName,
+          project.size,
+        );
         addShot({
           id: "explode_" + crypto.randomUUID().slice(0, 8),
           name: "分层爆炸",
+          ...mask,
           seconds: 4,
           tracks,
           ...camera,
@@ -544,7 +567,10 @@ export function workspace({
     pause,
     values,
     tool: () => tool,
-    enabled: () => enabled && !pivotMode,
+    enabled: () =>
+      enabled &&
+      !pivotMode &&
+      !document.body.classList.contains("understanding"),
     edit,
     cancel: () => {
       draft = null;
@@ -632,7 +658,24 @@ export function workspace({
         ),
       );
     },
+    selected: () => selection.slice(),
+    parts: () => data?.parts || [],
+    show(names, solo = false) {
+      isolated = solo ? new Set(names) : null;
+      choose(names);
+    },
     active: () => enabled,
-    live: (s) => draft || s,
+    live: (s) =>
+      document.body.classList.contains("understanding")
+        ? {
+            ...s,
+            assembly: undefined,
+            visibleParts: undefined,
+            tracks: undefined,
+            spin: undefined,
+            parts: undefined,
+            section: undefined,
+          }
+        : draft || s,
   };
 }

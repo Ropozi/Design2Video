@@ -306,11 +306,13 @@ export function makeView(canvas, onPick, onOrbit, onBox) {
     }
     const hidden = new Set(project.sceneState?.hidden);
     locked = new Set(project.sceneState?.locked);
+    const scope = shot.visibleParts ? new Set(shot.visibleParts) : null;
     const pixels = h / pose.width;
     for (const m of meshes) {
       const name = m.userData.studioPart;
       m.visible =
         !hidden.has(name) &&
+        (!scope || scope.has(name)) &&
         (!enabled || small || !isolated || isolated.has(name)) &&
         !(light && m.radius * pixels < 0.55 && !selectedSet.has(name));
     }

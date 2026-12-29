@@ -16,6 +16,7 @@ import finishes
 import framing
 import interior
 import keyframes
+import product
 import rhino_bridge
 import sections
 import semantics
@@ -216,6 +217,7 @@ def import_model():
     }
     if (
         job.get("web_preview")
+        or job.get("product")
         or job["mode"] == "inspect"
         or any("assembly" in s or s.get("tracks") for s in job["shots"])
     ):
@@ -300,6 +302,11 @@ for name in job.get("sceneState", {}).get("hidden", []):
     if name not in objects or objects[name].type != "MESH":
         raise ValueError("隐藏零件与模型不匹配")
     objects[name].hide_render = True
+if job.get("product"):
+    product.check_render(
+        job, json.loads((out / "model.json").read_text(encoding="utf8"))
+    )
+initial_visibility = {n: o.hide_render for n, o in objects.items() if o.type == "MESH"}
 cam, rig = studio()
 room = None
 if job.get("space"):
@@ -311,6 +318,13 @@ if job.get("space"):
 atelier.environment(scene, job.get("hdri"))
 aspect = scene.render.resolution_x / scene.render.resolution_y
 for shot in job["shots"]:
+    allowed = set(shot["visibleParts"]) if "visibleParts" in shot else None
+    if allowed is not None and not allowed <= initial_visibility.keys():
+        raise ValueError("状态零件不存在")
+    for name, hidden in initial_visibility.items():
+        objects[name].hide_render = hidden or (
+            allowed is not None and name not in allowed
+        )
     originals = {}
     for selector in shot.get("materials", {}):
         for name in semantics.resolve(selector, groups, bounds):
@@ -357,7 +371,11 @@ for shot in job["shots"]:
             scene,
             objects,
             shot["assembly"],
-            json.loads((out / "model.json").read_text(encoding="utf8")),
+            product.scoped_info(
+                json.loads((out / "model.json").read_text(encoding="utf8")), allowed
+            )
+            if allowed is not None
+            else json.loads((out / "model.json").read_text(encoding="utf8")),
         )
         if "assembly" in shot
         else None

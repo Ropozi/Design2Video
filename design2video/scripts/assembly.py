@@ -74,9 +74,13 @@ def groups(info, model):
             ]
     check(len(result) > 1, "需要分件模型")
     if model == "demo":
-        return {key: result[key] for key in DIAL}
+        return {key: result[key] for key in DIAL if key in result}
     if model == "orris":
-        return {key: result[key] for key in ("foot", "body", "deck", "knob", "handle")}
+        return {
+            key: result[key]
+            for key in ("foot", "body", "deck", "knob", "handle")
+            if key in result
+        }
 
     def rank(g):
         lo, hi = result[g]["bounds"]
@@ -533,6 +537,17 @@ def generate(
             "style": "nocturne",
         },
     ]
+    if info.get("scoped"):
+        # A state can occupy one corner of a much larger document. Reframe
+        # the completed product without changing any source transforms.
+        lo, hi = (
+            [fn(g["bounds"][j][i] for g in parts.values()) for i in range(3)]
+            for j, fn in enumerate((min, max))
+        )
+        final = shots[1]
+        final["target"] = [(a + b) / 2 for a, b in zip(lo, hi, strict=True)]
+        span = max(0.1, math.dist(lo, hi) / min(1, aspect))
+        final["width"] = [span * 1.24, span * 1.13]
     return shots if hero else shots[:1]
 
 

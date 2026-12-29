@@ -30,10 +30,15 @@ def visible(scene, obj, direction):
 
 def measure(scene, objects, shot):
     target = shot["framing"].get("part")
+    targets = shot["framing"].get("targets")
     meshes = (
-        [objects[target]]
-        if target
-        else [o for o in objects.values() if o.type == "MESH" and not o.hide_render]
+        [objects[n] for n in targets]
+        if targets
+        else (
+            [objects[target]]
+            if target
+            else [o for o in objects.values() if o.type == "MESH" and not o.hide_render]
+        )
     )
     camera = scene.camera
     r = scene.render
@@ -70,9 +75,16 @@ def measure(scene, objects, shot):
         "box": [round(v, 4) for v in (l, t, b, h)],
         "issues": issues,
     }
+    if targets and any(o.hide_render for o in meshes):
+        issues.append("target_hidden")
     if target:
         direction = camera.matrix_world.to_quaternion() @ Vector((0, 0, 1))
-        count = visible(scene, objects[target], direction)
+        probes = [objects[target]]
+        if targets:
+            probes = sorted(meshes, key=lambda m: m.dimensions.length, reverse=True)[:5]
+        hits = {obj.name: visible(scene, obj, direction) for obj in probes}
+        report["target_hits"] = hits
+        count = max(hits.values())
         report["hits"] = count
         if count == 0:
             issues.append("focus_hidden")

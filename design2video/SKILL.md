@@ -7,11 +7,21 @@ description: Direct industrial product films in Blender and FFmpeg from Rhino 3D
 
 Work in the user's project directory. Resolve `scripts/d2v.py` relative to this file. Run it with Python 3.10+ and Pillow 11+. Use `doctor` to locate Blender, FFmpeg and FFprobe. Set BLENDER, FFMPEG or FFPROBE to executable paths when needed.
 
+## Local direction and revisions
+
+Run `python <script> story project.json --prompt "12秒暗场，低机位慢推" -o proposals` in a fresh directory. Default parsing uses offline rules. Use --local for a requested installed Ollama model, --reference for visual pacing from a local clip, and --shot 2 to edit only the second shot. Compare proposals.json and option-*.json, retain locked shots and approved product bindings, then audit the chosen board. Do not treat proposed shot timings as measured camera paths or verified product claims.
+
 ## Project exchange and review
 
-Studio, the CLI and this skill use schemaVersion 1. Keep the editable project JSON, including framing, auto_detail, overlays, space, jury, section, lineup, transitions, layer visibility and tracks. Open advanced templates directly from Studio's Director and Templates panel. Review a shot with the Studio proof button or run python <script> board project.json --shot ID --audit -o review. Inspect the rendered board and resolve remaining issues before delivery. WebGL is approximate.
+Ordinary projects use schemaVersion 1. Projects with a product profile use schemaVersion 2. Keep the editable project JSON, including framing, auto_detail, overlays, space, jury, section, lineup, transitions, layer visibility and tracks. Open advanced templates directly from Studio's Director and Templates panel. Review a shot with the Studio proof button or run python <script> board project.json --shot ID --audit -o review. Inspect the rendered board and resolve remaining issues before delivery. WebGL is approximate.
 
 Migrate an older project to a new file with python <script> migrate old.json -o new.json. A Studio model ID needs --model with an explicit source. Prefer Studio's CLI export bundle when moving to a separate machine. It includes the original model and may contain confidential design data. Never publish it by default. Studio requires explicit model binding and accepts only built-in environments. Keep projects requiring external logos, drawings, fonts, HDRI files or linked glTF assets in the CLI. Never silently strip these dependencies. Runtime job.json and timeline.json are not exchange documents.
+
+## Product understanding
+
+Run python <script> analyze model.3dm -o analysis. Read inventory.json, product.json and review.md. Suggest modules and state candidates with reasons, preserving sourceFingerprint and original UIDs. Distinguish model facts, user-confirmed claims and suggestions. Keep suggestions pending until the designer confirms. Never infer motion between separate models or assert unverified performance. Confirm whether separated groups are states, design alternatives, or separate products. Select one activeState or use two confirmed states in a comparison. Leave uncertain claims as text notes.
+
+Use direct or compete with --profile analysis/product.json and --seconds, or pass an editable v2 project. Do not pass a second brief. Review bindings.json and skipped items, inspect the actual target in Blender, preserve locks, and recheck stale references after source changes. Use [the editable example](assets/product-profile.json) for the field structure. Render and review events.json in final output frame coordinates.
 
 ## Scene and part tracks
 

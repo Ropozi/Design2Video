@@ -457,6 +457,12 @@ def report(job, out, tracking):
 
 def compile_plan(config, info, brief, duration):
     """Translate the evidence in a brief into editable, time-balanced jury shots."""
+    if config.get("product"):
+        if __package__:
+            from . import product
+        else:
+            import product
+        return product.plan(config, info, duration, competition=True)[0]
     if __package__:
         from . import director
     else:
@@ -659,6 +665,9 @@ def run(api, argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path, nargs="?")
     parser.add_argument("--brief", type=Path)
+    parser.add_argument(
+        "--profile", type=Path, help="Reviewed product.json from analyze"
+    )
     parser.add_argument("--seconds", type=int)
     parser.add_argument("-o", "--out", type=Path, default=Path("build/competition"))
     parser.add_argument("--cpu", action="store_true")
@@ -672,22 +681,26 @@ def run(api, argv):
     path = root / "project.json"
     if args.resume:
         require(
-            not args.model and not args.brief and args.seconds is None,
+            not args.model
+            and not args.brief
+            and not args.profile
+            and args.seconds is None,
             "Resume reads project.json directly",
         )
     else:
         require(not path.exists(), "Use --resume or a new output folder")
-        if not args.model and not args.brief:
+        if not args.model and not args.brief and not args.profile:
             project = json.loads(
                 api.DEMO.with_name("competition.json").read_text(encoding="utf8")
             )
             if args.seconds is not None:
                 retime_demo(project, args.seconds)
         else:
-            require(
-                args.brief is not None, "For a custom film provide --brief brief.json"
+            brief = (
+                json.loads(args.brief.read_text(encoding="utf-8-sig"))
+                if args.brief
+                else {}
             )
-            brief = json.loads(args.brief.read_text(encoding="utf-8-sig"))
             require(isinstance(brief, dict), "Brief must be an object")
             if brief.get("drawing"):
                 require(valid(brief["drawing"]), "Expected an image path")
@@ -698,6 +711,14 @@ def run(api, argv):
             config.update(out=str(view), mode="inspect")
             api.render(config, None)
             info = json.loads((view / "model.json").read_text(encoding="utf8"))
+            if args.profile:
+                config["product"] = json.loads(
+                    args.profile.read_text(encoding="utf-8-sig")
+                )
+            if config.get("product"):
+                require(not args.brief, "产品档案已包含卖点，请勿再同时传入 --brief")
+                config["shots"] = api.load(args.model or api.DEMO)["shots"]
+                api.product.write_review(root, config, info)
             project = compile_plan(
                 config, info, brief, 30 if args.seconds is None else args.seconds
             )

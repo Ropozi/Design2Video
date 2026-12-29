@@ -2,7 +2,9 @@ import { queueView as reviewView, kinds } from "./review.js";
 import { assemblySlots } from "./motion.js";
 import { directorPanel, featureNames } from "./director-panel.js";
 import { transfer } from "./transfer.js";
+import { productPanel } from "./product-panel.js";
 import { workspace } from "./workspace.js";
+import { storyPanel } from "./story.js";
 import { assemblyDialog } from "./assembly.js";
 import { icons } from "./icons.js";
 import { makeView } from "./view.js";
@@ -152,6 +154,7 @@ let project = copy(original),
   backup = {},
   renderKey = "",
   renderUrl = "";
+let understanding;
 const shot = () => project.shots[index];
 const duration = (s) => Math.round(s.seconds * project.fps) / project.fps;
 const span = (s, n) =>
@@ -258,10 +261,11 @@ function change(fn, mesh = true) {
 $("undo").onclick = () => restore(history, future);
 $("redo").onclick = () => restore(future, history);
 function boot(p, key, initial = false) {
+  understanding?.close();
   editor.reset();
   pause();
   project = copy(p);
-  project.schemaVersion = 1;
+  project.schemaVersion ??= 1;
   id = key || uid();
   index = 0;
   time = sample() ? 1.5 : 0;
@@ -276,6 +280,7 @@ function boot(p, key, initial = false) {
   view?.reset();
   view?.highlight(null);
   if (loaded !== p.model) {
+    $("understand").disabled = true;
     parts = [];
     rhinoReport = null;
     loaded = "";
@@ -357,6 +362,7 @@ function renderMesh() {
     view.render(project, s, t, false, t, playing);
   }
   editor.sync();
+  understanding?.sync();
 }
 function busy() {
   $("busy").hidden = mode === "video" || loaded === project.model;
@@ -413,6 +419,7 @@ async function loadMesh() {
     if (project.model !== key) return;
     loaded = key;
     editor.inventory(data);
+    $("understand").disabled = false;
     if (!editor.active()) view.highlight(part);
     renderMesh();
     scheduleThumb();
@@ -864,6 +871,10 @@ function add(clone) {
           name: shot().name.slice(0, 72) + " 副本",
         }
       : fresh(project.shots.length + 1);
+    if (!clone && project.product?.activeState) {
+      s.stateId = shot().stateId;
+      s.visibleParts = shot().visibleParts?.slice();
+    }
     project.shots.splice(++index, 0, s);
     end = 0;
     backup[s.id] = copy(s);
@@ -908,7 +919,7 @@ function inspector() {
     ["title", "PenLine", "文字"],
   ];
   let content = `<div class="block"><label class="row"><span>镜头名称</span><input maxlength="50" id="shotName" value="${html(s.name)}"></label><div class="row"><span>时长</span>${numeric("seconds", s.seconds, s.assembly ? ((s.assembly.batches?.length ?? s.assembly.order.length) * 5 + 2) / project.fps : 0.25, s.assembly ? 1500 : 60, 0.25, "s")}</div></div>
- <div id="directorTools"><div class="inline"><button id="shotSettings" class="border">${icon("SlidersHorizontal")}导演参数</button><button id="proof" class="border">${icon("ScanEye")}试渲本镜</button></div><small>${html(featureNames(project, s).join(" · ") || "检查当前镜头的首、中、尾帧")}</small></div>
+ <div id="directorTools"><div class="inline"><button class="border" id="revise">改这一镜</button><button class="border" id="lockStory">${s.locked ? "解锁镜头" : "锁定镜头"}</button></div><div class="inline"><button id="shotSettings" class="border">${icon("SlidersHorizontal")}导演参数</button><button id="proof" class="border">${icon("ScanEye")}试渲本镜</button></div><small>${html(featureNames(project, s).join(" · ") || "检查当前镜头的首、中、尾帧")}</small></div>
  <div id="insTabs" class="tabs">${buttons.map(([k, ic, t]) => btn(ic, t, k, active(tab, k))).join("")}</div>`;
   if (tab === "camera") {
     content += `<div class="block"><div class="seg" id="ends">${btn("", "起始帧", "from", active(end, 0))}${btn("", "结束帧", "to", active(end, 1))}</div>
@@ -965,6 +976,12 @@ ins.onclick = (e) => {
   if (!b || b.disabled) return;
   const act = b.dataset.action;
   if (b.id === "shotSettings" || act === "story") return panel.settings();
+  if (b.id === "revise") return storyPanelOpen(true);
+  if (b.id === "lockStory")
+    return change(() => {
+      if (shot().locked) delete shot().locked;
+      else shot().locked = true;
+    });
   if (b.id === "proof") return proof().catch((e) => toast(e.message));
   if (b.closest("#insTabs")) {
     tab = act;
@@ -1367,6 +1384,11 @@ $("help").onclick = () =>
 document.onkeydown = (e) => {
   if (modal.open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
+  if (understanding?.active() && !["f", "z", "a"].includes(k)) {
+    if (k === "escape") understanding.close();
+    e.preventDefault();
+    return;
+  }
   if (!e.ctrlKey && !e.metaKey && !e.altKey) {
     if (k === "e") {
       e.preventDefault();
@@ -1501,6 +1523,34 @@ const panel = directorPanel({
   newDraft,
   proof,
 });
+understanding = productPanel({
+  $,
+  html,
+  api,
+  toast,
+  editor,
+  renderMesh,
+  pause,
+  openDialog,
+  modal,
+  ctx: () => ({ project, view, ready: view && loaded === project.model }),
+  commit: async (p, fork, plan) => {
+    if (fork) await newDraft(p);
+    else replace(p, plan ? 0 : index);
+  },
+});
+const storyPanelOpen = storyPanel({
+  $,
+  html,
+  api,
+  token,
+  modal,
+  openDialog,
+  replace,
+  toast,
+  ctx: () => ({ project, index }),
+});
+$("story").onclick = () => storyPanelOpen(false);
 const status = await api("status");
 
 const missing = Object.entries(status.tools)
@@ -1526,6 +1576,7 @@ if (last) {
 }
 boot(saved || original, saved ? last : null, true);
 // Never open a draft for the sample model while the saved project loads.
+$("story").disabled = false;
 $("assembly").disabled = false;
 statusJobs(status.jobs);
 const poll = setInterval(async () => {

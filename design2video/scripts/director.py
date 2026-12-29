@@ -75,7 +75,14 @@ def framing_width(boxes, shot, aspect):
 
 def fit(shot, parts, aspect):
     name = shot["framing"].get("part")
-    boxes = [parts[name]["bounds"]] if name else [p["bounds"] for p in parts.values()]
+    targets = shot["framing"].get("targets")
+    boxes = (
+        [parts[k]["bounds"] for k in targets]
+        if targets
+        else [parts[name]["bounds"]]
+        if name
+        else [p["bounds"] for p in parts.values()]
+    )
     box = [[fn(v[j] for b in boxes for v in b) for j in range(3)] for fn in (min, max)]
     shot["target"] = box_center(box)
     width = framing_width(boxes, shot, aspect)
@@ -113,6 +120,12 @@ def choices(parts):
 
 
 def plan(config, info, brief, seconds):
+    if config.get("product"):
+        if __package__:
+            from . import product
+        else:
+            import product
+        return product.plan(config, info, seconds)[0]
     parts = {p["object"]: p for p in info["parts"]}
     if not parts:
         raise ValueError("No parts to frame")
@@ -132,14 +145,26 @@ def plan(config, info, brief, seconds):
         raise TypeError("features must be a list")
     ranked = choices(parts)
     details = []
-    for i, feature in enumerate(features):
+    for feature in features:
         if not isinstance(feature, dict):
             raise TypeError("Use feature objects with text and optional part")
         text = line(feature.get("text"), "feature text")
-        matches = [n for n in ranked if len(n) >= 2 and n.casefold() in text.casefold()]
-        name = feature.get(
-            "part", max(matches, key=len) if matches else ranked[i % len(ranked)]
-        )
+        import re
+
+        matches = [
+            n
+            for n in ranked
+            if len(n) >= 2
+            and n.lower() != "default"
+            and re.search(
+                r"(?<![a-z0-9_.])" + re.escape(n) + r"(?![a-z0-9_.])",
+                text,
+                re.IGNORECASE,
+            )
+        ]
+        name = feature.get("part", matches[0] if len(matches) == 1 else None)
+        if name is None:
+            raise ValueError("卖点缺少唯一的零件绑定，请指定 part 或在产品理解中确认")
         if not isinstance(name, str) or name not in parts:
             raise ValueError(f"Unknown focus mesh {name}. See inspect/model.json")
         details.append((name, text))
@@ -264,6 +289,8 @@ def plan(config, info, brief, seconds):
 
 
 def fix(shot, checks, parts, aspect):
+    if shot.get("locked") or shot.get("framing", {}).get("purpose") == "compare":
+        return False
     issues = {item for check in checks for item in check["issues"]}
     if not issues:
         return False
@@ -310,7 +337,7 @@ def script(project):
             ]
             + [v["text"] for v in s.get("overlays", []) if v["type"] == "subtitle"]
         ).strip(" ·")
-        subject = s["framing"]["part"] or "Full product"
+        subject = s.get("framing", {}).get("part") or "Full product"
         yaw, pitch = (
             " → ".join(f"{angle:g}°" for angle in s[k]) for k in ("yaw", "pitch")
         )
@@ -375,6 +402,9 @@ def run(api, argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, nargs="?", default=api.DEMO)
     parser.add_argument("--brief", type=Path)
+    parser.add_argument(
+        "--profile", type=Path, help="Reviewed product.json from analyze"
+    )
     parser.add_argument("--seconds", type=int)
     parser.add_argument("-o", "--out", type=Path, default=Path("build/direct"))
     parser.add_argument("--cpu", action="store_true")
@@ -388,7 +418,12 @@ def run(api, argv):
     folder = root / "inspect"
     folder.mkdir(parents=True, exist_ok=True)
     if args.resume:
-        if args.brief or args.source != api.DEMO or args.seconds is not None:
+        if (
+            args.brief
+            or args.profile
+            or args.source != api.DEMO
+            or args.seconds is not None
+        ):
             parser.error(
                 "--resume uses the existing project.json. Omit source, --brief and --seconds."
             )
@@ -412,6 +447,13 @@ def run(api, argv):
         config.update(mode="inspect", out=str(folder))
         api.render(config, None)
         info = read(folder / "model.json")
+        if args.profile:
+            config["product"] = read(args.profile)
+        if config.get("product"):
+            if args.brief:
+                parser.error("产品档案已包含卖点，请勿再同时传入 --brief")
+            config["shots"] = api.load(args.source)["shots"]
+            api.product.write_review(root, config, info)
         project = plan(
             config,
             info,
@@ -429,6 +471,8 @@ def run(api, argv):
         api.load(path)
     parts = {p["object"]: p for p in info["parts"]}
     for s in project["shots"]:
+        if s.get("locked"):
+            continue
         spec = s.get("framing")
         if (
             not isinstance(spec, dict)

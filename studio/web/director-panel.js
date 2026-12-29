@@ -1,5 +1,6 @@
 // Templates create a separate project. Briefs and shot changes are undoable.
 const templates = {
+  "product-profile": ["产品理解", "Dial · 卖点与零件绑定"],
   competition: ["竞赛叙事", "Dial · 剖切、尺寸、CMF"],
   listening: ["真实空间", "Orris · 听音室与光线变化"],
   annotated: ["技术标注", "Dial · 引线、尺寸与信号路径"],
@@ -59,6 +60,7 @@ export function directorPanel({
       `
     <div class="seg filmTabs"><button id="planTab" class="active">使用当前模型</button><button id="templateTab">打开示例工程</button></div>
     <section id="planForm">
+    <button class="border" id="openProduct" style="width:100%;margin-bottom:16px">产品理解 · 确认模块与卖点</button>
     <label class="row">影片类型<select id="filmType">${opts({ product: "产品展示", competition: "工业设计竞赛", listening: "空间 · 听音室", study: "空间 · 书房" }, project.space?.set || "product")}</select></label>
     <label class="row">产品名称<input maxlength="32" id="planTitle" value="${html(project.name.slice(0, 32))}"></label>
     <label class="row">目标时长（秒）<input id="planDuration" type="number" min="6" max="180" value="30"></label>
@@ -79,6 +81,10 @@ export function directorPanel({
       .join("")}
     <p class="note">示例将另存为新项目，当前工程会保留。</p></section>`,
     );
+    $("openProduct").onclick = () => {
+      modal.close();
+      $("understand").click();
+    };
     function select(template) {
       $("planForm").hidden = template;
       $("templateGrid").hidden = !template;
@@ -107,6 +113,15 @@ export function directorPanel({
                 ? "书房适合最长边 0.6–2.4 米。"
                 : "听音室适合最长边 0.12–0.85 米。")
             : "自动分镜保留构图目标、细节说明和字幕。";
+    }
+    if (project.product) {
+      $("planForm").innerHTML =
+        '<p class="note">此工程已绑定产品档案。请在产品理解中调整确认状态、影片类型和时长。</p><button class="primary" id="resumeProfile">打开产品理解</button>';
+      $("resumeProfile").onclick = () => {
+        modal.close();
+        $("understand").click();
+      };
+      return;
     }
     $("filmType").onchange = hint;
     hint();

@@ -1,0 +1,108 @@
+#story {
+  margin: 8px 13px 0;
+  min-height: 36px;
+}
+#storyGrid {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.88fr) minmax(340px, 1.25fr);
+  gap: 26px;
+  align-items: start;
+}
+#briefBox,
+#briefBox label,
+#referenceBox,
+#storyGrid section,
+#proposal {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+#briefBox {
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+#storyGrid [hidden] {
+  display: none;
+}
+#briefBox label {
+  gap: 6px;
+  color: var(--dim);
+}
+#storyGrid textarea,
+#storyGrid select,
+#storyGrid input {
+  width: 100%;
+  min-width: 0;
+  background: #17191b;
+  border: 1px solid #42474b;
+  border-radius: 7px;
+  padding: 8px;
+  color: var(--ink);
+  font: inherit;
+}
+#storyGrid textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+#ideas,
+#proposalTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#ideas button {
+  font-size: 11px;
+  padding: 5px 8px;
+  height: auto;
+}
+#proposalTabs button {
+  flex: 1;
+}
+#storyGrid small,
+#storyMessage {
+  display: block;
+  color: var(--dim);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+#storyMessage {
+  padding: 14px;
+  background: #282e26;
+  color: #d3ebb8;
+  border-radius: 8px;
+  max-height: 120px;
+  overflow: auto;
+}
+#proposal p {
+  margin: 0;
+}
+.storyList {
+  max-height: 38vh;
+  overflow: auto;
+}
+.storyList article {
+  border-top: 1px solid var(--edge);
+  padding: 12px 8px;
+}
+.storyList article div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.storyList b {
+  overflow-wrap: anywhere;
+}
+.storyList span {
+  color: var(--key);
+  white-space: nowrap;
+}
+#storyGrid .dialogActions {
+  margin-top: 0;
+}
+@media (max-width: 780px) {
+  #storyGrid {
+    grid-template-columns: 1fr;
+  }
+}

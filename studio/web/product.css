@@ -1,0 +1,230 @@
+#understand {
+  font-size: 12px;
+  color: #d0eba9;
+  background: #263020;
+  border-color: #435038;
+}
+#understand.active {
+  color: #16210b;
+  background: var(--key);
+}
+body.understanding .treeRow button:not(.treeName):not([data-op="fold"]),
+body.understanding #layers,
+body.understanding #solo {
+  display: none;
+}
+body.understanding {
+  --right: clamp(350px, 28vw, 434px);
+  --railH: 0px;
+}
+.understanding
+  :is(
+    #posePanel,
+    #viewModes,
+    #channels,
+    #transport,
+    #workspace,
+    #apply,
+    #gizmo,
+    #hideParts,
+    #lockParts,
+    #reveal,
+    #explode,
+    #build,
+    #undo,
+    #redo,
+    #project,
+    #export,
+    #copy,
+    #remove
+  ) {
+  display: none !important;
+}
+.understanding #center {
+  grid-template-rows: 48px minmax(0, 1fr);
+}
+.understanding .viewbar:before {
+  content: "模型 / 选择证据";
+}
+.understanding #treeRows {
+  padding-bottom: 40px;
+}
+#productPanel {
+  grid-column: 3;
+  grid-row: 1;
+  min-height: 0;
+  border-left: 1px solid var(--edge);
+  background: #1a1d20;
+}
+#productPanel
+  :is(
+    .profileHead,
+    .profileTools,
+    .profileCreate,
+    .profileFoot > div,
+    article > div
+  ),
+.proposal {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.profileHead,
+.profileTools,
+.profileFoot {
+  padding: 11px 15px;
+}
+.profileHead b {
+  font-size: 15px;
+  margin-right: auto;
+}
+#productPanel .tabs button {
+  height: 39px;
+}
+.profileTools small {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.profileTools {
+  background: #212529;
+}
+#profileBody {
+  padding: 14px;
+  overflow: auto;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: #454a4f transparent;
+}
+#profileBody article {
+  background: #24282c;
+  border: 1px solid #383d41;
+  border-radius: 9px;
+  margin: 0 0 9px;
+  padding: 11px 12px;
+}
+#profileBody article > div {
+  justify-content: space-between;
+}
+#profileBody p,
+.profileWarn {
+  font-size: 12px;
+  color: #abb3bd;
+  line-height: 1.65;
+  margin: 0 0 14px;
+}
+#profileBody article > small {
+  display: block;
+  margin: 4px 0 7px;
+  color: #9ea7b2;
+}
+#productPanel button {
+  min-height: 27px;
+  font-size: 12px;
+  padding: 0 6px;
+}
+#productPanel [data-op="pick"] {
+  font-weight: 600;
+  font-size: 14px;
+  justify-content: start;
+  flex: 1;
+  min-width: 0;
+  display: block;
+  text-align: left;
+}
+#productPanel [data-op="confirm"],
+#productPanel [data-bind],
+#productPanel .status-confirmed {
+  color: var(--key);
+}
+#productPanel [data-op="confirm"],
+#productPanel [data-bind] {
+  background: #343e29;
+}
+#productPanel .status-pending,
+.profileWarn {
+  color: #f6ba73;
+}
+#productPanel .status-stale {
+  color: #ff9483;
+}
+#productPanel .profileWarn {
+  padding: 8px 15px;
+  margin: 0;
+}
+#profileBody input:not([type="checkbox"]),
+#profileBody select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 7px 0 10px;
+}
+#profileBody label {
+  color: #b9c1c8;
+  display: block;
+  margin-bottom: 14px;
+}
+#profileBody .lockShot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 6px 0;
+}
+#profileBody .lockShot input {
+  min-height: 20px;
+  accent-color: var(--key);
+}
+.profileFoot {
+  border-top: 1px solid #383d41;
+  background: #202327;
+}
+.profileFoot input {
+  width: 70px;
+}
+.profileFoot select {
+  margin-left: auto;
+}
+.profileFoot div + div {
+  margin-top: 10px;
+}
+#productPanel .profileFoot button {
+  flex: 1;
+  min-height: 36px;
+  font-weight: 600;
+}
+.proposal {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.proposal span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.proposal small {
+  display: block;
+  margin-top: 5px;
+}
+.proposal b {
+  font: 12px var(--mono);
+}
+@media (max-width: 1260px) {
+  #format {
+    display: none;
+  }
+  .viewbar {
+    padding: 0 6px;
+    gap: 4px;
+  }
+  #understand svg,
+  #workspace svg {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .viewbar .seg button svg {
+    display: none;
+  }
+  .viewbar .seg button {
+    padding: 0 4px;
+  }
+}

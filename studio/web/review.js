@@ -1,6 +1,7 @@
 const reasons = {
   crop: "主体出框",
   focus_hidden: "焦点被遮挡",
+  target_hidden: "卖点目标已隐藏",
   title_overlap: "标题与主体重叠",
   subtitle_overlap: "字幕与主体重叠",
   behind_camera: "主体在相机后方",

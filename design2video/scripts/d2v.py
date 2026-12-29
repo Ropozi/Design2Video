@@ -17,13 +17,23 @@ if (Path(__file__).parent / "_deps").is_dir():
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 if __package__:
-    from . import assembly, editorial, graphics, keyframes, pitch, projects, spatial
+    from . import (
+        assembly,
+        editorial,
+        graphics,
+        keyframes,
+        pitch,
+        product,
+        projects,
+        spatial,
+    )
 else:
     import assembly
     import editorial
     import graphics
     import keyframes
     import pitch
+    import product
     import projects
     import spatial
 
@@ -328,6 +338,7 @@ def load(path, *, planning=False):
             f"{name}: invalid parts",
         )
         check(not parts or "spread" in shot, f"{name}: missing spread")
+    product.validate_shots(data)
     spatial.validate(data)
     validate_timing(shots)
     return data
@@ -389,6 +400,10 @@ def geometry(job, shot):
             for k, v in shot.items()
             if k
             not in (
+                "featureId",
+                "locked",
+                "reason",
+                "stateId",
                 "framing",
                 "jury",
                 "chapter",
@@ -712,12 +727,22 @@ def compose(job):
         save(out / "story.json", spatial.narrative(job))
     if any(s.get("jury") for s in job["shots"]):
         pitch.report(job, out, tracking)
+    if not board:
+        save(out / "events.json", product.events(job))
     save(out / "quality.json", review.result())
     save(out / "report.json", report)
     print(out, report)
 
 
 def main():
+    if sys.argv[1:2] == ["story"]:
+        if __package__:
+            from . import story
+        else:
+            import story
+        return story.run(sys.modules[__name__], sys.argv[2:])
+    if sys.argv[1:2] == ["analyze"]:
+        return product.run(sys.modules[__name__], sys.argv[2:])
     if sys.argv[1:2] == ["migrate"]:
         return projects.convert(sys.argv[2:], load)
     if sys.argv[1:2] == ["compete"]:
@@ -730,7 +755,7 @@ def main():
         return director.run(sys.modules[__name__], sys.argv[2:])
     p = argparse.ArgumentParser(
         description=__doc__,
-        epilog="For planning, run d2v.py direct --help or d2v.py compete --help.",
+        epilog="For planning, run d2v.py story --help, direct --help or compete --help.",
     )
     p.add_argument(
         "mode",

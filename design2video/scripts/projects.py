@@ -6,6 +6,7 @@ from pathlib import Path
 
 VERSION = 1
 TEMPLATES = (
+    "product-profile",
     "competition",
     "listening",
     "annotated",
@@ -18,6 +19,7 @@ TEMPLATES = (
 PROJECT_FIELDS = frozenset(
     [
         "schemaVersion",
+        "product",
         "model",
         "name",
         "title",
@@ -66,6 +68,11 @@ SHOT_FIELDS = frozenset(
         "tracks",
         "assembly",
         "framing",
+        "featureId",
+        "reason",
+        "visibleParts",
+        "stateId",
+        "locked",
         "auto_detail",
         "overlays",
         "numbered",
@@ -92,11 +99,13 @@ def versioned(data):
     require(isinstance(data, dict), "工程必须是 JSON 对象")
     version = data.get("schemaVersion", 0)
     require(
-        type(version) is int and version in (0, VERSION),
+        type(version) is int
+        and version in (0, VERSION, 2)
+        and (version != 2 or "product" in data),
         "不支持此工程版本，请使用匹配的 Design2Video 版本打开",
     )
     result = copy.deepcopy(data)
-    result["schemaVersion"] = VERSION
+    result["schemaVersion"] = 2 if "product" in data else VERSION
     return result
 
 

@@ -32,7 +32,10 @@ import assembly
 import d2v
 import director
 import keyframes
+import product
 import projects
+import reference
+import story
 
 if FROZEN:
     d2v.HERE = ROOT / "design2video" / "scripts"
@@ -330,6 +333,11 @@ def enqueue(data):
     mode = data["mode"]
     require(mode in MODES, "导出类型错误")
     config = checked(data["project"])
+    if config.get("product"):
+        model = data["project"]["model"]
+        product.check_render(
+            {**config, "model_sha256": profile_source(model)}, preview(model)
+        )
     if mode in ("poster", "proof"):
         require(data["shot"] in {s["id"] for s in config["shots"]}, "镜头编号无效")
     key = uuid.uuid4().hex
@@ -473,9 +481,73 @@ def auto_plan(body):
     return shots
 
 
+def profile_source(model):
+    if model in ("demo", "orris"):
+        return model
+    marker = HOME / "models" / model / "ready.json"
+    return read(marker).get("source", model) if marker.exists() else model
+
+
+def product_action(body):
+    cfg = projects.studio(body["project"])
+    model = cfg["model"]
+    info = preview(model)
+    source_id = profile_source(model)
+    profile = product.analyze(info, source_id, cfg["name"], cfg.get("product"))
+    if body.get("action") == "analyze":
+        return {
+            "product": profile,
+            "missing": len(info.get("errors", [])),
+            "count": len(product.inventory(info)),
+        }
+    require(profile == cfg.get("product"), "模型或模块已变化，请重新确认绑定")
+    if body["action"] == "plan":
+        cfg["model_sha256"] = source_id
+        result, skipped = product.plan(
+            cfg, info, body["seconds"], competition=body.get("competition") is True
+        )
+        checked(result)
+        return {"project": result, "skipped": skipped}
+    require(body["action"] == "save", "未知产品操作")
+    if profile.get("activeState"):
+        targets = product.names(
+            product.scope(
+                profile, info, set(cfg.get("sceneState", {}).get("hidden", []))
+            )
+        )
+        for s in cfg["shots"]:
+            if s.get("stateId") == profile["activeState"]:
+                continue
+            require(
+                not any(
+                    s.get(k)
+                    for k in ("assembly", "tracks", "featureId", "locked", "lineup")
+                ),
+                "当前镜头与所选状态不兼容，请先预览新分镜",
+            )
+            s.update(stateId=profile["activeState"], visibleParts=targets)
+    checked(cfg)
+    product.check_render({**cfg, "model_sha256": source_id}, info)
+    return {"project": cfg}
+
+
+def filter_assembly(body, info):
+    p = body.get("product")
+    if not p or not p.get("activeState"):
+        return info, None
+    product.validate(p)
+    require(
+        p["sourceFingerprint"]
+        == product.fingerprint(info, profile_source(body["model"])),
+        "模型已变化，请重新确认状态",
+    )
+    selected = product.names(product.scope(p, info, set(body.get("hidden", []))))
+    return product.scoped_info(info, selected), selected
+
+
 def assembly_plan(body):
     key = body["model"]
-    info = preview(key)
+    info, selected = filter_assembly(body, preview(key))
     parts = assembly.groups(info, key)
     if body.get("inspect"):
         return [
@@ -484,7 +556,7 @@ def assembly_plan(body):
         ]
     fps = body["fps"]
     require(type(fps) is int and 1 <= fps <= 60, "帧率无效")
-    return assembly.generate(
+    shots = assembly.generate(
         info,
         key,
         fps,
@@ -497,6 +569,11 @@ def assembly_plan(body):
         blur=body.get("blur", False),
         hero_seconds=body.get("heroSeconds"),
     )
+    if selected:
+        for s in shots:
+            s["visibleParts"] = selected
+            s["stateId"] = body["product"]["activeState"]
+    return shots
 
 
 def bundle(project):
@@ -531,6 +608,19 @@ def plan_film(body):
     )
     info = preview(project["model"])
     mode = body["kind"]
+    if project.get("product"):
+        require(
+            mode in ("product", "competition"),
+            "请在产品理解中选择拍摄范围和卖点，保留已有空间设置",
+        )
+        return product_action(
+            {
+                "action": "plan",
+                "project": project,
+                "seconds": seconds,
+                "competition": mode == "competition",
+            }
+        )["project"]
     config = {k: v for k, v in project.items() if k not in ("shots", "space")}
     if mode == "competition":
         result = d2v.pitch.compile_plan(config, info, brief, seconds)
@@ -620,12 +710,54 @@ def repair(body):
     return {"project": draft, "changed": changed}
 
 
+def story_options(body):
+    config = projects.studio(body["project"])
+    checked(config)
+    info = preview(config["model"])
+    config["model_sha256"] = profile_source(config["model"])
+    result = story.variants(
+        config,
+        info,
+        body.get("prompt"),
+        scope=body.get("scope", "film"),
+        index=body.get("index", 0),
+        engine=body.get("engine", "rules"),
+        ref=body.get("reference"),
+        requested=body.get("seconds"),
+    )
+    for option in result["options"]:
+        p = option["project"]
+        p.pop("model_sha256", None)
+        checked(p)
+    return result
+
+
+def analyze_reference(stream, size, ext):
+    require(ext in reference.FORMATS, "仅支持 MP4、MOV、M4V 和 WebM")
+    require(0 < size <= 512 * 1024**2, "参考片上限 512 MiB")
+    with tempfile.TemporaryDirectory(prefix="d2v-ref-") as folder:
+        path = Path(folder) / ("reference" + ext)
+        with path.open("wb") as sink:
+            left = size
+            while left:
+                chunk = stream.read(min(left, BLOCK_SIZE))
+                require(chunk, "参考片传输中断")
+                sink.write(chunk)
+                left -= len(chunk)
+        return reference.analyze(path, d2v.tool("ffmpeg"))
+
+
 def dispatch(route, body):
+    if route == "/api/story":
+        return story_options(body)
+    if route == "/api/product":
+        return product_action(body)
     if route == "/api/explode":
         model = body["model"]
         locked = body.get("locked", [])
         require(keyframes.names(locked), "锁定列表无效")
-        return keyframes.explode(preview(model), model, body.get("distance", 1), locked)
+        info, _ = filter_assembly(body, preview(model))
+        return keyframes.explode(info, model, body.get("distance", 1), locked)
     if route == "/api/assembly":
         return assembly_plan(body)
     if route == "/api/direct":
@@ -764,6 +896,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-Studio") != TOKEN:
                 return self.forbidden()
             size = int(self.headers.get("Content-Length", "0"))
+            if route == "/api/reference":
+                return self.reply(
+                    analyze_reference(
+                        self.rfile, size, self.headers.get("X-Reference-Ext", "")
+                    )
+                )
             if route == "/api/import/3dm":
                 return self.reply(
                     receive_rhino(

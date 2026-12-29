@@ -8,6 +8,8 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/studio.css" />
     <link rel="stylesheet" href="/workspace.css" />
+    <link rel="stylesheet" href="/product.css" />
+    <link rel="stylesheet" href="/story.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -50,6 +52,9 @@
           ><button data-lib="models"><i data-i="Box"></i>模型</button>
         </div>
         <div id="libBody"></div>
+        <button id="story" class="primary" disabled>
+          <i data-i="WandSparkles"></i> AI 导演
+        </button>
         <button id="assembly" class="border" disabled>
           <i data-i="Boxes"></i>生成散件自组装
         </button>
@@ -68,6 +73,14 @@
               <i data-i="Film"></i>成片预览</button
             ><button data-mode="mesh"><i data-i="Box"></i>实时 3D</button>
           </div>
+          <button
+            id="understand"
+            class="border"
+            disabled
+            title="产品档案与证据绑定"
+          >
+            <i data-i="ScanEye"></i>产品理解
+          </button>
           <button id="workspace" title="场景编辑 · E">
             <i data-i="Layers"></i>场景编辑
           </button>
@@ -136,6 +149,7 @@
       </aside>
       <aside class="cad" id="scenePanel"></aside>
       <aside class="cad" id="posePanel"></aside>
+      <aside id="productPanel" hidden></aside>
     </main>
     <section class="timeline">
       <div class="timebar">
@@ -174,7 +188,7 @@
       <span class="grow"></span><small id="footerNote">本地工作台</small
       ><button id="help" title="快捷键与帮助">
         <i data-i="Keyboard"></i>快捷键</button
-      ><small>v0.11.0</small>
+      ><small>v0.13.0</small>
     </footer>
     <input type="file" id="file" hidden /><input
       type="file"
