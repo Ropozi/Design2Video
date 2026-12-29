@@ -4,9 +4,13 @@
 
 Turn a static product model into an editable, shot-based film. Codex plans the shots, Blender renders the geometry, and FFmpeg assembles a silent H.264 video. You can also run the JSON timeline directly without an AI API key.
 
-[Windows x64 便携版](https://github.com/Ropozi/Design2Video/releases/download/v0.13.0/Design2Video-Studio-0.13.0-Windows-x64.zip) · [v0.13.0 发布页](https://github.com/Ropozi/Design2Video/releases/tag/v0.13.0) · [工作台手册](studio/README.md) · [MIT](LICENSE)
+[Windows x64 便携版](https://github.com/Ropozi/Design2Video/releases/download/v0.13.1/Design2Video-Studio-0.13.1-Windows-x64.zip) · [v0.13.1 发布页](https://github.com/Ropozi/Design2Video/releases/tag/v0.13.1) · [工作台手册](studio/README.md) · [MIT](LICENSE)
 
 ![在 Studio 中用本机 Qwen3 对比三套导演方案，首镜已锁定](docs/story.png)
+
+## v0.13.1 · 多零件导入、说明书装配与云端 API
+
+支持[多 STL 和 3MF Core 导入、说明书解析与装配](studio/ASSEMBLY.md)，提供可选的[云端 API 解析](studio/README.md)。源码用户请更新 requirements.txt 中的依赖。
 
 ## v0.13.0 · 本地 AI 导演与参考片节奏分析
 

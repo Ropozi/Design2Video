@@ -95,7 +95,7 @@ def local_server():
                 child.terminate()
 
 
-def infer(prompt, shots):
+def infer(prompt, shots, cloud=None):
     schema = {k: {"type": "string", "enum": v} for k, v in OPTIONS.items()}
     schema.update(
         focus={"type": "integer", "minimum": 0, "maximum": len(shots)},
@@ -112,6 +112,27 @@ def infer(prompt, shots):
             for i, s in enumerate(shots)
         ],
     }
+    name, answer = generate(SYSTEM, query, schema, cloud)
+    if (
+        not isinstance(answer, dict)
+        or set(answer) != set(schema)
+        or any(answer[k] not in choices for k, choices in OPTIONS.items())
+        or type(answer["focus"]) is not int
+        or not 0 <= answer["focus"] <= len(shots)
+        or not isinstance(answer["note"], str)
+    ):
+        raise ValueError("模型输出格式无效，未修改工程")
+    answer["note"] = answer["note"][:100]
+    return name, answer
+
+
+def generate(system, query, schema, cloud=None):
+    if cloud is not None:
+        if __package__:
+            from . import gateway
+        else:
+            import gateway
+        return gateway.chat(cloud, system, query, schema)
     if not LOCK.acquire(blocking=False):
         raise ValueError("本地模型正在处理其他请求")
     try:
@@ -137,7 +158,7 @@ def infer(prompt, shots):
                 "model": name,
                 "stream": False,
                 "keep_alive": 0,
-                "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 300},
+                "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 1500},
                 "format": {
                     "type": "object",
                     "properties": schema,
@@ -145,7 +166,7 @@ def infer(prompt, shots):
                     "additionalProperties": False,
                 },
                 "messages": [
-                    {"role": "system", "content": SYSTEM},
+                    {"role": "system", "content": system},
                     {"role": "user", "content": json.dumps(query, ensure_ascii=False)},
                 ],
             }
@@ -153,16 +174,6 @@ def infer(prompt, shots):
                 body["think"] = False
             result = request(port, "/api/chat", body, timeout=155)
             answer = json.loads(result["message"]["content"])
-            if (
-                not isinstance(answer, dict)
-                or set(answer) != set(schema)
-                or any(answer[k] not in choices for k, choices in OPTIONS.items())
-                or type(answer["focus"]) is not int
-                or not 0 <= answer["focus"] <= len(shots)
-                or not isinstance(answer["note"], str)
-            ):
-                raise ValueError("模型输出格式无效，未修改工程")
-            answer["note"] = answer["note"][:100]
             return name, answer
     except (
         OSError,

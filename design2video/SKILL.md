@@ -7,6 +7,10 @@ description: Direct industrial product films in Blender and FFmpeg from Rhino 3D
 
 Work in the user's project directory. Resolve `scripts/d2v.py` relative to this file. Run it with Python 3.10+ and Pillow 11+. Use `doctor` to locate Blender, FFmpeg and FFprobe. Set BLENDER, FFMPEG or FFPROBE to executable paths when needed.
 
+## STL sets and 3MF
+
+Install repository requirements first. Convert one Core 3MF or an ordered set of STL files using `python scripts/kit.py base.stl cap.stl --unit millimeter -o kit.glb`. Verify units and the assembled pose before planning animation. A print layout or individually centered parts need explicit placement. Studio can extract text from DOCX, PDF, TXT or MD for ordering. Keep confidential data local unless the user explicitly opts into a cloud request.
+
 ## Local direction and revisions
 
 Run `python <script> story project.json --prompt "12秒暗场，低机位慢推" -o proposals` in a fresh directory. Default parsing uses offline rules. Use --local for a requested installed Ollama model, --reference for visual pacing from a local clip, and --shot 2 to edit only the second shot. Compare proposals.json and option-*.json, retain locked shots and approved product bindings, then audit the chosen board. Do not treat proposed shot timings as measured camera paths or verified product claims.

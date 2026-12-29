@@ -58,9 +58,20 @@ def main():
     notice = release / "licenses"
     notice.mkdir(exist_ok=True)
     shutil.copy2(Path(sys.base_prefix) / "LICENSE.txt", notice / "Python.txt")
-    for name in ("Pillow", "rhino3dm", "pyinstaller"):
+    for name in (
+        "Pillow",
+        "rhino3dm",
+        "pyinstaller",
+        "numpy",
+        "pypdf",
+        "defusedxml",
+        "pywin32",
+    ):
         dist = distribution(name)
         for file in dist.files or ():
+            if file.as_posix().endswith(".dist-info/LICENSE"):
+                (notice / name).mkdir(exist_ok=True)
+                shutil.copy2(dist.locate_file(file), notice / name / "LICENSE")
             if ".dist-info/licenses/" in file.as_posix():
                 destination = (
                     notice / name / file.as_posix().split(".dist-info/licenses/")[1]

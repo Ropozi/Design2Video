@@ -106,3 +106,61 @@
     grid-template-columns: 1fr;
   }
 }
+
+#kitFiles,
+#manualBox {
+  max-height: 32vh;
+  overflow: auto;
+  background: #181a1c;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 10px 0;
+}
+#kitFiles summary,
+#manualBox summary {
+  cursor: pointer;
+  color: var(--key);
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+.pose {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.pose input,
+#kitDoc,
+#manualBox textarea,
+#manualBox input,
+#manualEngine,
+#cloudBox input {
+  width: 100%;
+  min-width: 0;
+  background: #17191b;
+  border: 1px solid #42474b;
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 7px;
+  margin: 4px 0 8px;
+  font: inherit;
+}
+#cloudBox {
+  padding: 10px;
+  border: 1px solid #485242;
+  border-radius: 8px;
+}
+#cloudBox .inline {
+  flex-wrap: wrap;
+}
+#restRow {
+  color: #ffd49e;
+  font-size: 12px;
+}
+#restOK {
+  width: auto;
+  accent-color: var(--key);
+}
+#manualResult {
+  overflow-wrap: anywhere;
+}

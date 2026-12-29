@@ -188,13 +188,19 @@
       <span class="grow"></span><small id="footerNote">本地工作台</small
       ><button id="help" title="快捷键与帮助">
         <i data-i="Keyboard"></i>快捷键</button
-      ><small>v0.13.0</small>
+      ><small>v0.13.1</small>
     </footer>
-    <input type="file" id="file" hidden /><input
+    <input
+      type="file"
+      id="file"
+      multiple
+      accept=".3dm,.glb,.obj,.stl,.3mf"
+      hidden
+    /><input
       type="file"
       id="projectFile"
       hidden
-      accept=".json,.3dm,.glb,.obj"
+      accept=".json,.3dm,.glb,.obj,.stl,.3mf"
     />
     <div id="toast" role="status" hidden></div>
     <dialog id="modal">

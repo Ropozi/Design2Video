@@ -1,4 +1,5 @@
 // The dialog edits a draft. Only applying it replaces the existing timeline.
+import { manualMarkup, manualPanel } from "./kit.js";
 export function assemblyDialog({
   api,
   openDialog,
@@ -158,7 +159,7 @@ export function assemblyDialog({
     openDialog(
       "assembly",
       "生成散件自组装",
-      `<label class="row">固定底座<select id="assemblyBase"></select></label>
+      `${manualMarkup}<label class="row">固定底座<select id="assemblyBase"></select></label>
       <label class="row">动作风格<select id="assemblyMotion">
         <option value="rapid">快速装配 · 分批同步</option><option value="smooth">丝滑装配</option><option value="classic">经典装配</option>
       </select></label>
@@ -229,6 +230,16 @@ export function assemblyDialog({
     const chooser = get("assemblyBase");
     for (const g of groups)
       chooser.add(new Option(g.name + " · " + g.count + " 件", g.id));
+    manualPanel(groups, api, project.model, (r) => {
+      base = groups[r.base].id;
+      chooser.value = base;
+      order = r.order.map((i) => groups[i].id);
+      directions.clear();
+      for (const [i, d] of Object.entries(r.directions))
+        directions.set(groups[i].id, d);
+      page = 0;
+      draw();
+    });
     chooser.value = base;
     chooser.onchange = () => {
       const next = chooser.value;
@@ -241,6 +252,10 @@ export function assemblyDialog({
       '[data-action="buildAssembly"]',
     );
     button.onclick = async () => {
+      if (!get("restRow").hidden && !get("restOK").checked) {
+        get("restOK").focus();
+        return toast("请先确认整机位置，不能把打印排盘当成装配终点");
+      }
       button.disabled = true;
       try {
         if (append && !current && project.shots.length > 62)

@@ -73,12 +73,15 @@ def numbers(text):
     )
 
 
-def intent(prompt, shots, engine):
+def intent(prompt, shots, engine, cloud=None):
     require(
         isinstance(prompt, str) and 0 < len(prompt.strip()) <= 800,
         "请输入 1–800 字导演要求",
     )
-    require(engine in ("rules", "local"), "未知解析方式")
+    require(
+        engine in ("rules", "local") or (engine == "cloud" and isinstance(cloud, dict)),
+        "未知解析方式",
+    )
     text = numbers(prompt.lower())
     targets = [int(n) - 1 for n in re.findall(r"第\s*(\d+)\s*个?镜(?:头)?", text)]
     targets.extend(int(n) - 1 for n in re.findall(r"shot\s*#?(\d+)", text))
@@ -104,7 +107,9 @@ def intent(prompt, shots, engine):
         require(0 < duration <= 600, "目标时长需大于 0 且不超过 600 秒")
     values = {"focus": 0, "note": ""}
     provider = "离线规则"
-    if engine == "local":
+    if engine == "cloud":
+        provider, values = local_director.infer(prompt, shots, cloud)
+    elif engine == "local":
         provider, values = local_director.infer(prompt, shots)
     for key, table in CHOICES.items():
         values.setdefault(key, "balance" if key == "priority" else "keep")
@@ -293,6 +298,7 @@ def variants(
     engine="rules",
     ref=None,
     requested=None,
+    cloud=None,
 ):
     """Keep the source and authored evidence intact; proposals are separate draft copies."""
     require(scope in ("film", "shot"), "未知导演范围")
@@ -301,7 +307,7 @@ def variants(
     require(type(index) is int and 0 <= index < len(shots), "选中的镜头不存在")
     if ref is not None:
         reference.validate(ref)
-    directive = intent(prompt, shots, engine)
+    directive = intent(prompt, shots, engine, cloud)
     warnings = []
     if directive["shot"] is not None:
         require(

@@ -1,3 +1,4 @@
+import { cloudControls, cloudMarkup } from "./kit.js";
 export function storyPanel({
   $,
   html,
@@ -25,7 +26,8 @@ export function storyPanel({
  <label>修改范围<select id="scopeStory"><option value="film">全片 · 保留锁定镜头</option>${choices}</select></label>
  <label>导演要求<textarea maxlength="800" id="requestStory" rows="4" placeholder="${single ? "低机位慢推，延长 1 秒" : "12 秒暗场产品片，突出旋钮滚花，缓慢推近"}"></textarea></label>
  <div id="ideas"></div>
- <label>解析方式<select id="storyEngine"><option value="rules">离线规则</option><option value="local">本机 AI · Ollama</option></select></label>
+ <label>解析方式<select id="storyEngine"><option value="rules">离线规则</option><option value="local">本机 AI · Ollama</option><option value="cloud">云端 API · OpenAI 兼容</option></select></label>
+${cloudMarkup}
  <small>本机 AI 仅接收文字要求、镜号、镜名与用途。需预装本地模型，首次加载可能较慢。</small>
  <div id="referenceBox"><label>参考节奏 · 可选<input type="file" id="refFile" accept=".mp4,.mov,.m4v,.webm"></label><small id="stats">仅分析前 180 秒的画面，最大 512 MiB。</small><button id="removeRef" hidden>移除参考片</button></div>
  <button class="primary" id="generateStory">生成分镜提案</button>
@@ -40,6 +42,7 @@ export function storyPanel({
       message = $("storyMessage"),
       out = $("proposal"),
       file = $("refFile");
+    const cloud = cloudControls($("storyEngine"), api);
     const active = () => modal.open && box.isConnected;
     let ref = null;
     function clear() {
@@ -170,6 +173,14 @@ export function storyPanel({
           scope: film ? "film" : "shot",
           index: film ? index : +scope.value,
           engine,
+          cloud: cloud(
+            prompt.value,
+            project.shots.map((s, i) => [
+              i + 1,
+              s.name || s.id,
+              s.framing?.purpose || "",
+            ]),
+          ),
           prompt: prompt.value,
           reference: film ? ref : null,
         });

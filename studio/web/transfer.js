@@ -1,3 +1,4 @@
+import { kitDialog } from "./kit.js";
 export function transfer({
   $,
   api,
@@ -105,7 +106,7 @@ export function transfer({
     openDialog(
       "import",
       "导入三维模型",
-      `<p class="note">支持自包含 GLB、无外部材质库的 OBJ、Rhino 3DM。3DM 上限 2 GiB，GLB / OBJ 上限 150 MiB。仅导入可信模型。</p>
+      `<p class="note">支持多选 STL、单个 3MF Core、自包含 GLB、无外部材质库的 OBJ、Rhino 3DM。3DM 上限 2 GiB，GLB / OBJ 上限 150 MiB。仅导入可信模型。</p>
       <label class="row">3DM 缺失网格<select id="meshQuality">${opts(meshLabels, "standard")}</select></label>
       <p class="note">优先读取已有网格。可通过本机已授权的 Rhino 8 自动补齐缺失网格，源文件保持不变。</p>
       <button class="border" id="drop" style="width:100%;height:120px;margin:16px 0;border-style:dashed" data-action="choose">${icon("Upload")}选择或拖入模型</button><p class="note">导入会新建项目，当前工程自动保留。模型仅发送到本机服务。</p>`,
@@ -113,7 +114,7 @@ export function transfer({
     $("drop").ondragover = (e) => e.preventDefault();
     $("drop").ondrop = (e) => {
       e.preventDefault();
-      upload(e.dataTransfer.files[0]);
+      chooseModels([...e.dataTransfer.files]);
     };
   }
   $("import").onclick = importModel;
@@ -202,17 +203,30 @@ export function transfer({
       toast(err.message);
     }
   }
+  function chooseModels(files) {
+    if (!files.length) return;
+    if (files.length > 1 || /\.(3mf|stl)$/i.test(files[0].name))
+      return kitDialog(files, {
+        openDialog,
+        html,
+        transmit,
+        newProject,
+        modal,
+        toast,
+      });
+    return upload(files[0]);
+  }
   $("file").onchange = async (e) => {
-    const f = e.target.files[0];
+    const files = [...e.target.files];
     e.target.value = "";
-    await upload(f);
+    await chooseModels(files);
   };
   $("projectFile").onchange = async (e) => {
     const f = e.target.files[0];
     e.target.value = "";
     if (!f) return;
     try {
-      if (/\.(3dm|obj|glb)$/i.test(f.name)) return upload(f);
+      if (/\.(3dm|obj|glb|stl|3mf)$/i.test(f.name)) return chooseModels([f]);
       const p = JSON.parse(await f.text());
       await openJson(p);
     } catch (err) {

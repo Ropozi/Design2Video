@@ -31,7 +31,9 @@ sys.path.insert(0, str(WEB.parents[1] / "design2video" / "scripts"))
 import assembly
 import d2v
 import director
+import gateway
 import keyframes
+import kit
 import product
 import projects
 import reference
@@ -550,10 +552,19 @@ def assembly_plan(body):
     info, selected = filter_assembly(body, preview(key))
     parts = assembly.groups(info, key)
     if body.get("inspect"):
-        return [
-            {"id": k, "name": g["label"], "count": len(g["members"])}
-            for k, g in parts.items()
-        ]
+        rows = []
+        centers = set()
+        for k, g in parts.items():
+            row = {"id": k, "name": g["label"], "count": len(g["members"])}
+            if re.match(r"^\d{4}_", g["label"]):
+                center = tuple(
+                    round(a + b, 5) for a, b in zip(*g["bounds"], strict=True)
+                )
+                if center in centers:
+                    row["coincident"] = True
+                centers.add(center)
+            rows.append(row)
+        return rows
     fps = body["fps"]
     require(type(fps) is int and 1 <= fps <= 60, "帧率无效")
     shots = assembly.generate(
@@ -724,6 +735,7 @@ def story_options(body):
         engine=body.get("engine", "rules"),
         ref=body.get("reference"),
         requested=body.get("seconds"),
+        cloud=body.get("cloud"),
     )
     for option in result["options"]:
         p = option["project"]
@@ -748,6 +760,10 @@ def analyze_reference(stream, size, ext):
 
 
 def dispatch(route, body):
+    if route == "/api/gateway":
+        return gateway.settings(body)
+    if route == "/api/instructions":
+        return gateway.instructions(body)
     if route == "/api/story":
         return story_options(body)
     if route == "/api/product":
@@ -896,6 +912,18 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-Studio") != TOKEN:
                 return self.forbidden()
             size = int(self.headers.get("Content-Length", "0"))
+            if route == "/api/import/kit":
+                require(0 < size <= 150 * 1024**2, "零件合计上限 150 MiB")
+                return self.reply(upload("glb", kit.unpack(self.rfile.read(size))))
+            if route == "/api/manual":
+                require(0 < size <= 10 * 1024**2, "说明文件上限 10 MiB")
+                return self.reply(
+                    {
+                        "text": kit.document(
+                            self.rfile.read(size), self.headers.get("X-Document", "")
+                        )
+                    }
+                )
             if route == "/api/reference":
                 return self.reply(
                     analyze_reference(
